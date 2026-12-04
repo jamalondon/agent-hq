@@ -5,7 +5,7 @@ Exit code 0 = pass."""
 import json, os, sys
 from collections import deque
 
-GAME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GAME = os.environ.get("GAME_ASSETS_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "apps", "web", "public", "assets", "office"))
 data = json.load(open(os.path.join(GAME, "office.json")))
 T = data["tileSize"]
 grid = data["walkable"]

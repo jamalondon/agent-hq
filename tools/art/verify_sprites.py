@@ -11,7 +11,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-GAME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GAME = os.environ.get("GAME_ASSETS_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "apps", "web", "public", "assets"))
 FW, FH, COLS, ROWS, BASELINE = 32, 48, 4, 7, 46
 NAMES = ["idle", "walk_down", "walk_up", "walk_left", "walk_right", "typing", "talking"]
 ok = True
