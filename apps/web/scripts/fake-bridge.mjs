@@ -55,7 +55,7 @@ function connect() {
   ws.on('open', () => {
     console.warn(`fake-bridge: connected to ${url}`);
     ws.send(JSON.stringify({ type: 'hello', version: 'fake-bridge/0.1' }));
-    beat = setInterval(() => ws.send(JSON.stringify({ type: 'heartbeat', ts: new Date().toISOString() })), 15_000);
+    beat = setInterval(() => ws.send(JSON.stringify({ type: 'heartbeat', ts: Date.now() })), 15_000);
     story = setInterval(() => {
       const msgs = STORY[step % STORY.length];
       for (const m of msgs) ws.send(JSON.stringify(m));
