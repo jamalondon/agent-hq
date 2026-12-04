@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/dist-test/**', '**/coverage/**', '**/src/generated/**', 'apps/web/**', 'apps/bridge/**'],
+    ignores: ['**/node_modules/**', '**/dist/**', '**/dist-test/**', '**/coverage/**', '**/src/generated/**', 'apps/web/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

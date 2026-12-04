@@ -1,0 +1,240 @@
+import { spawn } from 'node:child_process';
+import type { AgentId, ChatMessage } from '@agent-hq/shared';
+import { CHAT_LIMITS } from '@agent-hq/shared';
+import { AGENT_PROFILES } from './config.js';
+import { errMsg, log } from './state.js';
+
+export interface HermesRunResult {
+  ok: boolean;
+  text: string;
+  error: string | null;
+  timedOut: boolean;
+}
+
+export interface RunAgentOptions {
+  hermesBin: string;
+  profile: string;
+  sessionName: string;
+  prompt: string;
+  timeoutMs: number;
+  cwd: string;
+}
+
+/**
+ * Env for agent runs: the parent env minus anything that must not leak into an agent
+ * (the bridge token) or that would make Hermes think it is a kanban worker / delegated child.
+ */
+export function agentEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(parent)) {
+    if (k === 'BRIDGE_TOKEN' || k === 'HUB_URL' || k.startsWith('HERMES_') || k.startsWith('BRIDGE_')) continue;
+    env[k] = v;
+  }
+  return env;
+}
+
+/**
+ * Run `hermes -p <profile> chat -Q --query-file - -c <session> --create-if-missing --format stream-json`.
+ * The message goes in on stdin, so nothing is shell-interpreted and it never shows in `ps`.
+ * `-c <name> --create-if-missing` keeps ONE ongoing Hermes session per agent conversation.
+ */
+export function runHermesChat(o: RunAgentOptions): Promise<HermesRunResult> {
+  return new Promise((resolve) => {
+    const args = [
+      '-p', o.profile,
+      'chat', '-Q',
+      '--query-file', '-',
+      '-c', o.sessionName, '--create-if-missing',
+      '--source', 'tool',
+      '--format', 'stream-json',
+    ];
+    let child;
+    try {
+      child = spawn(o.hermesBin, args, { cwd: o.cwd, env: agentEnv(process.env), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+    } catch (err) {
+      resolve({ ok: false, text: '', error: `could not start hermes: ${errMsg(err)}`, timedOut: false });
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let settled = false;
+    const finish = (r: HermesRunResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(r);
+    };
+    const killGroup = (sig: NodeJS.Signals) => {
+      try {
+        if (child.pid) process.kill(-child.pid, sig);
+      } catch {
+        /* already gone */
+      }
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killGroup('SIGTERM');
+      setTimeout(() => killGroup('SIGKILL'), 5_000).unref();
+    }, o.timeoutMs);
+
+    child.stdout.on('data', (d: Buffer) => {
+      if (stdout.length < 4_000_000) stdout += d.toString('utf8');
+    });
+    child.stderr.on('data', (d: Buffer) => {
+      stderr = (stderr + d.toString('utf8')).slice(-4_000);
+    });
+    child.on('error', (err) => finish({ ok: false, text: '', error: `could not start hermes: ${err.message}`, timedOut: false }));
+    child.on('close', (code) => {
+      if (timedOut) {
+        finish({ ok: false, text: '', error: `timed out after ${Math.round(o.timeoutMs / 1000)} s`, timedOut: true });
+        return;
+      }
+      const parsed = parseStreamJson(stdout);
+      if (code === 0 && parsed.text) {
+        finish({ ok: true, text: parsed.text, error: null, timedOut: false });
+        return;
+      }
+      const why = parsed.error ?? lastLine(stderr) ?? (code === 0 ? 'empty reply' : `hermes exited with code ${code}`);
+      finish({ ok: false, text: '', error: why.slice(0, 300), timedOut: false });
+    });
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(o.prompt);
+  });
+}
+
+function lastLine(s: string): string | null {
+  const lines = s.split('\n').map((l) => l.trim()).filter((l) => l && !/^session(_id)?:/i.test(l));
+  return lines.at(-1) ?? null;
+}
+
+/** Parse Hermes `--format stream-json`: prefer the final `result.text`, else join `text` chunks. */
+export function parseStreamJson(out: string): { text: string; error: string | null } {
+  let result: string | null = null;
+  let error: string | null = null;
+  const chunks: string[] = [];
+  for (const line of out.split('\n')) {
+    const t = line.trim();
+    if (!t.startsWith('{')) continue;
+    let ev: Record<string, unknown>;
+    try {
+      ev = JSON.parse(t) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (ev.type === 'text' && typeof ev.text === 'string') chunks.push(ev.text);
+    else if (ev.type === 'result') {
+      if (typeof ev.text === 'string') result = ev.text;
+      if (typeof ev.exit_code === 'number' && ev.exit_code !== 0 && typeof ev.error === 'string') error = ev.error;
+    } else if (ev.type === 'error' && typeof ev.message === 'string') error = ev.message;
+  }
+  return { text: (result ?? chunks.join('')).trim(), error };
+}
+
+export type ChatSend = (
+  msg:
+    | { type: 'chat.ack'; messageId: number }
+    | { type: 'chat.reply'; agent: AgentId; text: string; replyToId?: number | null }
+    | { type: 'chat.error'; messageId: number; error: string },
+) => void;
+
+export interface ChatRunnerDeps {
+  send: ChatSend;
+  run: (o: RunAgentOptions) => Promise<HermesRunResult>;
+  hasDone: (id: number) => boolean;
+  markDone: (id: number) => void;
+  onBusyChange: (agent: AgentId, busy: boolean) => void;
+  hermesBin: string;
+  cwd: string;
+  timeoutMs: number;
+  sessionPrefix: string;
+  hqDir: string;
+}
+
+/** One-line context so the agent knows where the message came from and where files go. Text after it is Jamal's, verbatim. */
+export function framePrompt(agent: AgentId, text: string, hqDir: string): string {
+  return (
+    `[Agent HQ dashboard: message from Jamal. Files he shares land in ${hqDir}/Inbox/; ` +
+    `to send him a file, save it in ${hqDir}/Outbox/${agent}/.]\n\n${text}`
+  );
+}
+
+/**
+ * Owner chat -> agent run -> reply. One queue per agent (messages run in order),
+ * agents run in parallel. Idempotent by message id: the hub re-sends pending/sent messages on reconnect.
+ */
+export class ChatRunner {
+  private readonly queues = new Map<AgentId, ChatMessage[]>();
+  private readonly active = new Set<AgentId>();
+  private readonly inFlight = new Set<number>();
+
+  constructor(private readonly d: ChatRunnerDeps) {}
+
+  isBusy(agent: AgentId): boolean {
+    return this.active.has(agent);
+  }
+
+  deliver(message: ChatMessage): void {
+    if (message.role !== 'owner') return;
+    // Ack first: the message reached the Dell. Re-acks are harmless.
+    this.d.send({ type: 'chat.ack', messageId: message.id });
+    if (this.d.hasDone(message.id) || this.inFlight.has(message.id)) return;
+    this.inFlight.add(message.id);
+    const q = this.queues.get(message.agent) ?? [];
+    q.push(message);
+    this.queues.set(message.agent, q);
+    void this.drain(message.agent);
+  }
+
+  /** Resolves when every queue is empty (tests / shutdown). */
+  async idle(): Promise<void> {
+    while (this.active.size || [...this.queues.values()].some((q) => q.length)) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+
+  private async drain(agent: AgentId): Promise<void> {
+    if (this.active.has(agent)) return;
+    const q = this.queues.get(agent);
+    if (!q?.length) return;
+    this.active.add(agent);
+    this.d.onBusyChange(agent, true);
+    try {
+      while (q.length) {
+        const m = q.shift() as ChatMessage;
+        await this.handle(m);
+      }
+    } finally {
+      this.active.delete(agent);
+      this.d.onBusyChange(agent, false);
+    }
+  }
+
+  private async handle(m: ChatMessage): Promise<void> {
+    log.info(`chat ${m.id} -> ${m.agent}`);
+    let r: HermesRunResult;
+    try {
+      r = await this.d.run({
+        hermesBin: this.d.hermesBin,
+        profile: AGENT_PROFILES[m.agent],
+        sessionName: `${this.d.sessionPrefix}-${m.agent}`,
+        prompt: framePrompt(m.agent, m.text, this.d.hqDir),
+        timeoutMs: this.d.timeoutMs,
+        cwd: this.d.cwd,
+      });
+    } catch (err) {
+      r = { ok: false, text: '', error: errMsg(err), timedOut: false };
+    }
+    if (r.ok) {
+      const text =
+        r.text.length > CHAT_LIMITS.agentTextMaxChars ? `${r.text.slice(0, CHAT_LIMITS.agentTextMaxChars - 1)}…` : r.text;
+      this.d.send({ type: 'chat.reply', agent: m.agent, text, replyToId: m.id });
+      log.info(`chat ${m.id} answered by ${m.agent}`);
+    } else {
+      this.d.send({ type: 'chat.error', messageId: m.id, error: r.error ?? 'agent run failed' });
+      log.warn(`chat ${m.id} failed for ${m.agent}: ${r.timedOut ? 'timeout' : 'error'}`);
+    }
+    this.d.markDone(m.id);
+    this.inFlight.delete(m.id);
+  }
+}
