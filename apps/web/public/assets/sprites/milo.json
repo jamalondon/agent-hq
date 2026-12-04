@@ -1,0 +1,62 @@
+{
+  "key": "milo",
+  "image": "milo.png",
+  "image@3x": "milo@3x.png",
+  "frameWidth": 32,
+  "frameHeight": 48,
+  "frameWidth@3x": 96,
+  "frameHeight@3x": 144,
+  "columns": 4,
+  "rows": 7,
+  "frameCount": 28,
+  "origin": {
+    "x": 0.5,
+    "y": 0.9791666666666667
+  },
+  "baselineY": 46,
+  "animations": {
+    "idle": {
+      "start": 0,
+      "end": 3,
+      "frameRate": 4,
+      "repeat": -1
+    },
+    "walk_down": {
+      "start": 4,
+      "end": 7,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "walk_up": {
+      "start": 8,
+      "end": 11,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "walk_left": {
+      "start": 12,
+      "end": 15,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "walk_right": {
+      "start": 16,
+      "end": 19,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "typing": {
+      "start": 20,
+      "end": 23,
+      "frameRate": 6,
+      "repeat": -1
+    },
+    "talking": {
+      "start": 24,
+      "end": 27,
+      "frameRate": 4,
+      "repeat": -1
+    }
+  },
+  "usage": "this.load.spritesheet(key, image, {frameWidth, frameHeight}); for (const [name,a] of Object.entries(json.animations)) this.anims.create({key: `${key}_${name}`, frames: this.anims.generateFrameNumbers(key, {start: a.start, end: a.end}), frameRate: a.frameRate, repeat: a.repeat});"
+}
