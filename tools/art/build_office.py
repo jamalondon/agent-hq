@@ -9,7 +9,7 @@ import json, os
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GAME = os.path.dirname(HERE)
+GAME = os.environ.get('GAME_ASSETS_DIR', os.path.dirname(HERE))
 BG = os.path.join(GAME, "office_bg.png")
 OUT_JSON = os.path.join(GAME, "office.json")
 OUT_DEBUG = os.path.join(HERE, "office_debug.png")

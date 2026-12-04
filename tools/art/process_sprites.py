@@ -35,7 +35,7 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw
 
-GAME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GAME = os.environ.get('GAME_ASSETS_DIR', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RAW = os.path.join(GAME, "raw")
 OUT = os.path.join(GAME, "sprites")
 PREV = os.path.join(GAME, "previews")
