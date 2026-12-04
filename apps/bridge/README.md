@@ -7,7 +7,7 @@ Runs on the Dell as user `milo`. Connects **outbound only** to the hub's `wss://
 | **Activity** | Reads the Hermes kanban DBs for `personal` and `kingdom-brands` **read-only** (`~/.hermes/kanban/boards/<board>/kanban.db`) and sends new events as hub task events. |
 | **Office** | Maps real kanban state to `agent.state` / `agent.interaction` (see below). `BRIDGE_DEMO=1` sends fake office traffic instead. |
 | **Chat** | Owner message for agent X → `hermes -p <profile> chat -Q --query-file - -c agent-hq-<agent> --create-if-missing --source tool --format stream-json`. Reply → hub. |
-| **Files** | Hub uploads → `~/HQ/Inbox/<YYYY-MM-DD>/` (sha256-checked, then acked). `~/HQ/Outbox/<agent>/` → uploaded as that agent, then moved to `Outbox/<agent>/.sent/<date>/`. |
+| **Files** | Hub uploads → `~/HQ/Inbox/<YYYY-MM-DD>/` (sha256-checked, then acked). `~/HQ/Outbox/<agent>/` → uploaded as that agent, then moved to `Outbox/<agent>/.sent/<date>/`. Only plain regular files are sent: symlinks, hard links and anything resolving outside `Outbox/<agent>/` are refused (logged once). After 5 failed uploads a file is parked until it changes. |
 | **Status** | `online` / `busy` / `offline` per agent, every 60 s and on every change. |
 
 ## Why the kanban DB and not `hermes kanban list`

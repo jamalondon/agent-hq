@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
-import { openAsBlob } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { constants as fsc, createWriteStream, existsSync, type Stats } from 'node:fs';
+import { lstat, mkdir, open, readdir, readlink, realpath, rename, rm } from 'node:fs/promises';
+import { basename, extname, join, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
@@ -50,10 +49,10 @@ export class HubRest {
     return (await res.json()) as FileMeta;
   }
 
-  async upload(agent: AgentId, path: string, name: string): Promise<FileMeta> {
+  async upload(agent: AgentId, data: Blob, name: string): Promise<FileMeta> {
     const form = new FormData();
     form.set('agent', agent);
-    form.set('file', await openAsBlob(path), name);
+    form.set('file', data, name);
     const res = await this.ok(
       await this.fetchImpl(`${this.baseUrl}/api/bridge/files`, { method: 'POST', headers: this.headers(), body: form }),
       'upload',
@@ -169,19 +168,57 @@ export class InboxSync {
 }
 
 export interface OutboxDeps {
-  rest: HubRest;
+  rest: Pick<HubRest, 'upload'>;
   hqDir: string;
   agents?: readonly AgentId[];
+  /** Failed uploads per file version before giving up on it. Default 5. */
+  maxFailures?: number;
+}
+
+/** Why an Outbox entry is refused (never uploaded), or null if it is a plain regular file. */
+export function outboxRefusal(st: Stats): string | null {
+  if (st.isSymbolicLink()) return 'is a symlink';
+  if (!st.isFile()) return 'is not a regular file';
+  if (st.nlink !== 1) return 'is a hard link (copy the file instead)';
+  return null;
+}
+
+/** p is root itself or inside it (both already resolved). */
+function within(root: string, p: string): boolean {
+  return p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
+}
+
+/**
+ * Read an Outbox file without following symlinks: O_NOFOLLOW open, then the open fd must still be
+ * the same single-link regular file the scan saw, and (Linux) its real path must sit inside dirReal.
+ */
+async function readOutboxFile(path: string, dirReal: string, seen: Stats): Promise<Blob> {
+  const fh = await open(path, fsc.O_RDONLY | fsc.O_NOFOLLOW | fsc.O_NONBLOCK);
+  try {
+    const st = await fh.stat();
+    const why = outboxRefusal(st);
+    if (why) throw new Error(`refused: ${why}`);
+    if (st.dev !== seen.dev || st.ino !== seen.ino) throw new Error('refused: file was replaced during upload');
+    if (st.size > FILE_LIMITS.maxBytes) throw new Error('refused: over 100 MB');
+    const real = await readlink(`/proc/self/fd/${fh.fd}`).catch(() => null);
+    if (real === null || !within(dirReal, real)) throw new Error('refused: file resolves outside its Outbox folder');
+    return new Blob([await fh.readFile()]);
+  } finally {
+    await fh.close();
+  }
 }
 
 /**
  * Agent -> Jamal. Polls ~/HQ/Outbox/<agent>/ for regular files. A file is uploaded once its
  * size and mtime are unchanged between two scans (so half-written files are skipped), then moved
- * to ~/HQ/Outbox/<agent>/.sent/<YYYY-MM-DD>/. Dotfiles and subfolders are ignored.
+ * to ~/HQ/Outbox/<agent>/.sent/<YYYY-MM-DD>/. Dotfiles and subfolders are ignored. Symlinks, hard
+ * links and anything resolving outside Outbox/<agent>/ are refused. After maxFailures failed
+ * uploads a file is parked until its size or mtime changes (or the bridge restarts).
  */
 export class OutboxWatcher {
   private readonly seen = new Map<string, string>();
-  private readonly failures = new Map<string, number>();
+  /** Failed uploads per path, keyed to the size:mtime version that failed. */
+  private readonly failures = new Map<string, { sig: string; n: number }>();
   private timer: NodeJS.Timeout | null = null;
   private scanning = false;
 
@@ -209,8 +246,17 @@ export class OutboxWatcher {
     this.scanning = true;
     let uploaded = 0;
     try {
+      const root = await realpath(join(this.d.hqDir, 'Outbox')).catch(() => null);
+      if (!root) return 0;
       for (const agent of this.d.agents ?? AGENT_IDS) {
         const dir = join(this.d.hqDir, 'Outbox', agent);
+        // The agent folder itself must be a real folder at Outbox/<agent>, not a symlink elsewhere.
+        const dirReal = await realpath(dir).catch(() => null);
+        if (!dirReal) continue;
+        if (dirReal !== join(root, agent)) {
+          this.warnOnce(dir, 'refused', `outbox: ${agent}/ resolves outside the Outbox folder; skipped`);
+          continue;
+        }
         let names: string[];
         try {
           names = await readdir(dir);
@@ -220,8 +266,13 @@ export class OutboxWatcher {
         for (const name of names) {
           if (name.startsWith('.') || name.endsWith('.part') || name.endsWith('.tmp') || name.endsWith('.crdownload')) continue;
           const path = join(dir, name);
-          const st = await stat(path).catch(() => null);
-          if (!st?.isFile()) continue;
+          const st = await lstat(path).catch(() => null);
+          if (!st || st.isDirectory()) continue; // subfolders are ignored silently
+          const why = outboxRefusal(st);
+          if (why) {
+            this.warnOnce(path, `refused:${st.ino}`, `outbox: ${agent}/${name} ${why}; skipped`);
+            continue;
+          }
           if (st.size > FILE_LIMITS.maxBytes) {
             if (this.seen.get(path) !== 'too-big') log.warn(`outbox: ${agent}/${name} is over 100 MB; skipped`);
             this.seen.set(path, 'too-big');
@@ -232,8 +283,10 @@ export class OutboxWatcher {
             this.seen.set(path, sig); // first sighting or still changing: wait one more scan
             continue;
           }
-          if ((this.failures.get(path) ?? 0) >= 5) continue;
-          if (await this.upload(agent, path, name)) uploaded++;
+          const f = this.failures.get(path);
+          if (f && f.sig !== sig) this.failures.delete(path); // file changed since it failed: fresh tries
+          else if (f && f.n >= this.maxFailures) continue;
+          if (await this.upload(agent, path, name, dirReal, st, sig)) uploaded++;
         }
       }
     } finally {
@@ -242,9 +295,19 @@ export class OutboxWatcher {
     return uploaded;
   }
 
-  private async upload(agent: AgentId, path: string, name: string): Promise<boolean> {
+  private get maxFailures(): number {
+    return this.d.maxFailures ?? 5;
+  }
+
+  private warnOnce(key: string, marker: string, msg: string): void {
+    if (this.seen.get(key) !== marker) log.warn(msg);
+    this.seen.set(key, marker);
+  }
+
+  private async upload(agent: AgentId, path: string, name: string, dirReal: string, st: Stats, sig: string): Promise<boolean> {
     try {
-      const meta = await this.d.rest.upload(agent, path, name);
+      const data = await readOutboxFile(path, dirReal, st);
+      const meta = await this.d.rest.upload(agent, data, name);
       const sentDir = join(this.d.hqDir, 'Outbox', agent, '.sent', localDate(new Date()));
       await mkdir(sentDir, { recursive: true });
       await rename(path, await uniquePath(sentDir, name));
@@ -253,9 +316,9 @@ export class OutboxWatcher {
       log.info(`outbox: uploaded ${agent} file ${meta.id} (${meta.size} bytes)`);
       return true;
     } catch (err) {
-      const n = (this.failures.get(path) ?? 0) + 1;
-      this.failures.set(path, n);
-      log.warn(`outbox: upload of a ${agent} file failed (${n}/5): ${errMsg(err)}`);
+      const n = (this.failures.get(path)?.n ?? 0) + 1;
+      this.failures.set(path, { sig, n });
+      log.warn(`outbox: upload of a ${agent} file failed (${n}/${this.maxFailures}): ${errMsg(err)}`);
       return false;
     }
   }
