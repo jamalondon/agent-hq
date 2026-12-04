@@ -1,5 +1,9 @@
 # Agent HQ hub — API contract (v1)
 
+v1 priority: **secure owner login** + **live pixel-art office** driven by real events (§2b). Chat and files are built and stay in the contract; their UI ships in v1.1. The social feed is on hold.
+
+Deployment: ONE Railway service `hq`. The hub serves the built web app on the same origin, so the cookie auth below needs no CORS.
+
 Source of truth for types: `packages/shared/src` (import from `@agent-hq/shared`).
 This doc explains behavior. If the two disagree, the types win; comment on the hub card.
 
@@ -20,7 +24,8 @@ The dashboard is on the public internet. Login needs **username + password + TOT
 | `GET /api/auth/me` | – | `200 { user }` or `401` |
 | `GET /api/health` | – | `200 { ok: true }` (public, for Railway) |
 
-- Any failure (unknown user, bad password, missing/bad TOTP, locked account) → `401 { message: "Invalid credentials" }`. Missing fields → `400`.
+- Any failure (unknown user, bad password, missing/bad TOTP, locked account, no owner set up yet) → `401 { message: "Invalid credentials" }`. Missing fields → `400`.
+- **Owner bootstrap:** the owner (username, argon2id hash, TOTP secret) lives in the database and is set only by `npm run owner:setup`, which Jamal runs himself (it prompts for the password and prints the TOTP QR + `otpauth://` URI). Nothing about the owner is in env. Re-running it resets password + TOTP and signs out every session.
 - A TOTP code can be used once (replay is rejected). ±1 step (30 s) clock drift is allowed.
 - Rate limits: 5 login attempts / minute / IP (`429`), and the account locks for 15 min after 10 failed attempts in a row.
 - Sessions last 7 days (`SESSION_TTL_HOURS`). The cookie is `Secure`, so local http dev sets `COOKIE_SECURE=false`.
@@ -32,6 +37,25 @@ The dashboard is on the public internet. Login needs **username + password + TOT
 `GET /api/hq/agents` → `{ bridgeConnected, agents: AgentStatus[] }`
 
 `AgentStatus = { agent, presence: online|busy|offline, detail, updatedAt }`. When the bridge disconnects (or misses heartbeats for 45 s) every agent flips to `offline`.
+
+## 2b. Office (v1 pixel-art scene)
+
+`GET /api/hq/office` → `{ bridgeConnected, agents: OfficeAgent[] }` (always 4, order milo, shilo, rilo, hilo)
+
+`OfficeAgent = { agent, presence, state, at, withAgent, since }`
+
+- `state`: `idle | working | walking | talking | reviewing | blocked`
+- `at`: `desk | meeting | other-agent`; `withAgent` = whose desk when `at = other-agent`, else `null`
+- `since`: when that state started (ISO)
+
+How the web app drives the scene:
+1. On load (and in every WS `hello`) take the snapshot: `hello.office` / `GET /api/hq/office`.
+2. Apply live `{ type: "event" }` messages: `agent.state` moves/animates one agent; `agent.interaction` is a one-shot animation between two agents (speech bubble, paper hand-off, magnifier...). Presence (`agent.status`) dims an offline agent.
+3. All of it comes from REAL bridge events. The hub never invents motion; idle wandering between events is a pure UI effect.
+
+The snapshot survives a hub restart: on boot it is rebuilt from the latest stored `agent.state` per agent (default `idle` at `desk`; if that event had no `at`, the agent restores at `desk`). Presence always starts `offline` until the bridge reports in.
+
+Office events are guest-safe by construction: the hub rebuilds them from the enums above only. Task titles, summaries, ids and boards are dropped even if the bridge sends them.
 
 ## 3. Events (activity feed)
 
@@ -57,6 +81,8 @@ Response `{ events: HqEvent[], nextBefore: number | null }`.
 | `chat.message` | hub | payload `{ messageId, role }`; `agent` = conversation agent. Chat text is **not** in the event; use the chat API / `chat.message` WS message |
 | `file.shared` | hub | payload `{ fileId, direction, size }`; `title` = file name |
 | `agent.status` | hub | payload `{ presence }` (only recorded when presence changes) |
+| `agent.state` | bridge | office. payload `{ state, at }` (`at` may be `null` = stay put); `targetAgent` = `withAgent`. `board/taskId/title/summary` always `null` |
+| `agent.interaction` | bridge | office. `agent` = from, `targetAgent` = to, payload `{ kind: handoff\|review\|chat }`. No task details |
 
 Rules the hub enforces: `board = kingdom-brands` events never store a title; title ≤ 200 chars, summary ≤ 280, payload ≤ 4 KB.
 
@@ -93,7 +119,7 @@ Auth: the `hq_session` cookie on the upgrade request (same origin). Bad/missing 
 
 Server → client (`OwnerServerMessage`):
 
-- `{ type: "hello", bridgeConnected, agents }` — first message after connect
+- `{ type: "hello", bridgeConnected, agents, office }` — first message after connect (`office` = the `OfficeAgent[]` snapshot)
 - `{ type: "event", event }` — every new HqEvent (activity feed)
 - `{ type: "chat.message", message }` — new message (owner or agent)
 - `{ type: "chat.updated", message }` — owner message status changed
@@ -114,7 +140,10 @@ Bridge → hub (`BridgeToHubMessage`):
 
 - `{ type: "hello", version }`
 - `{ type: "heartbeat", ts }` every 15 s. No message for 45 s → hub closes with `4408` and marks all agents offline.
-- `{ type: "event", event: NewBridgeEvent }` — kanban activity (only the 7 bridge event types).
+- `{ type: "event", event: NewBridgeEvent }` — kanban activity (the 7 bridge task types) **or** an office event:
+  - `{ type: "agent.state", agent, state, at?, withAgent?, occurredAt? }` — `withAgent` required iff `at = "other-agent"` (and ≠ `agent`)
+  - `{ type: "agent.interaction", from, to, kind, occurredAt? }` — `from ≠ to`
+  - Send guest-safe values only: no titles or task ids (the hub strips them anyway). Map kanban moves to office events on the Dell side, e.g. card started → `working` at `desk`; handoff → `walking` to `other-agent` + `agent.interaction handoff`; review → `reviewing`; blocked → `blocked`.
 - `{ type: "agent.status", agent, presence, detail? }`
 - `{ type: "chat.ack", messageId }` → owner message `delivered`
 - `{ type: "chat.reply", agent, text, replyToId? }` → stored + pushed to the owner

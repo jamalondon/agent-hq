@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/dist-test
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+**/data
+**/.worktrees
+apps/hub/src/generated
+.git
+*.log

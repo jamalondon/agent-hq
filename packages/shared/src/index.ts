@@ -5,3 +5,4 @@ export * from './files.js';
 export * from './guest.js';
 export * from './api.js';
 export * from './ws.js';
+export * from './office.js';

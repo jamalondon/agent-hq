@@ -2,6 +2,7 @@ import type { AgentId, AgentPresence, AgentStatus } from './agents.js';
 import type { ChatMessage } from './chat.js';
 import type { HqEvent, NewBridgeEvent } from './events.js';
 import type { FileMeta } from './files.js';
+import type { OfficeAgent } from './office.js';
 
 /** WebSocket paths on the hub (same origin as the REST API). */
 export const WS_PATHS = {
@@ -32,7 +33,9 @@ export const BRIDGE_HEARTBEAT = {
 
 /** Hub -> owner browser. */
 export type OwnerServerMessage =
-  | { type: 'hello'; bridgeConnected: boolean; agents: AgentStatus[] }
+  /** `office` = same data as GET /api/hq/office, so a reconnect re-syncs the scene. */
+  | { type: 'hello'; bridgeConnected: boolean; agents: AgentStatus[]; office: OfficeAgent[] }
+  /** Every recorded event, incl. office events `agent.state` / `agent.interaction` (drive the scene from these). */
   | { type: 'event'; event: HqEvent }
   | { type: 'chat.message'; message: ChatMessage }
   | { type: 'chat.updated'; message: ChatMessage }

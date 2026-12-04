@@ -5,7 +5,18 @@ import type { AgentId } from './agents.js';
  * Built on the server from an HqEvent; never contains titles, bodies, file names,
  * chat text, task ids, boards or any Kingdom Brands data.
  */
-export const GUEST_STATES = ['working', 'idle', 'blocked', 'waiting', 'handoff', 'talking', 'resting', 'offline'] as const;
+export const GUEST_STATES = [
+  'working',
+  'idle',
+  'blocked',
+  'waiting',
+  'handoff',
+  'talking',
+  'walking',
+  'reviewing',
+  'resting',
+  'offline',
+] as const;
 export type GuestState = (typeof GUEST_STATES)[number];
 
 export interface GuestEvent {
@@ -13,7 +24,7 @@ export interface GuestEvent {
   state: GuestState;
   /** Generic label only, e.g. "coding", "handing off a task". */
   label: string;
-  /** Only for handoffs: which desk the card flies to. */
+  /** Handoffs / interactions / visiting a desk: the other agent. */
   toAgent: AgentId | null;
   /** ISO 8601. */
   at: string;

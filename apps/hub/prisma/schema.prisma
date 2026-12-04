@@ -1,0 +1,126 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  owner
+  family
+  friends
+}
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  username       String    @unique
+  role           UserRole
+  /// argon2id hash. Set only by `npm run owner:setup` (never from env).
+  passwordHash   String
+  /// Base32 TOTP secret. Set by `npm run owner:setup`; login is impossible while null.
+  totpSecret     String?
+  /// Last accepted TOTP time step; codes at or before it are rejected (replay protection).
+  lastTotpStep   Int       @default(0)
+  failedLogins   Int       @default(0)
+  lockedUntil    DateTime?
+  disabled       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  sessions       Session[]
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// sha256 of the cookie token; the raw token is never stored.
+  tokenHash  String   @unique
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum EventSource {
+  bridge
+  hub
+}
+
+model Event {
+  id          Int         @id @default(autoincrement())
+  type        String
+  agent       String?
+  targetAgent String?
+  board       String?
+  taskId      String?
+  title       String?
+  summary     String?
+  payload     Json        @default("{}")
+  source      EventSource
+  createdAt   DateTime    @default(now())
+
+  @@index([type, id])
+  @@index([agent, id])
+  @@index([targetAgent, id])
+  @@index([taskId])
+}
+
+enum ChatRole {
+  owner
+  agent
+}
+
+enum ChatStatus {
+  pending
+  sent
+  delivered
+  failed
+}
+
+model Conversation {
+  /// One conversation per agent: milo | shilo | rilo | hilo.
+  agent     String        @id
+  createdAt DateTime      @default(now())
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id           Int          @id @default(autoincrement())
+  agent        String
+  conversation Conversation @relation(fields: [agent], references: [agent])
+  role         ChatRole
+  text         String
+  status       ChatStatus
+  error        String?
+  replyToId    Int?
+  createdAt    DateTime     @default(now())
+
+  @@index([agent, id])
+  @@index([status, id])
+}
+
+enum FileDirection {
+  in
+  out
+}
+
+model SharedFile {
+  id          String        @id @default(uuid()) @db.Uuid
+  direction   FileDirection
+  agent       String?
+  name        String
+  size        Int
+  mimeType    String
+  sha256      String
+  note        String?
+  createdAt   DateTime      @default(now())
+  deliveredAt DateTime?
+
+  @@index([direction, createdAt])
+  @@index([agent, createdAt])
+}

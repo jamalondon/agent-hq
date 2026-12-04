@@ -119,6 +119,7 @@ export const API_ROUTES = {
   logout: 'POST /api/auth/logout',
   me: 'GET /api/auth/me',
   agents: 'GET /api/hq/agents',
+  office: 'GET /api/hq/office',
   events: 'GET /api/hq/events',
   conversations: 'GET /api/hq/chat',
   chatHistory: 'GET /api/hq/chat/:agent/messages',
