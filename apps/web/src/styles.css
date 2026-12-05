@@ -150,6 +150,7 @@ button.link {
 /* ---------- app shell ---------- */
 .app {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -217,34 +218,53 @@ button.link {
   background: var(--bad);
 }
 
-/* ---------- office ---------- */
+/* ---------- office ----------
+ * The office canvas always fills the space it is given; Phaser (Scale.RESIZE) zooms the map to fit
+ * and fills the rest by repeating the map's edge tiles. Two layouts, picked by orientation:
+ *  - landscape: the page is exactly one screen tall; office + one-row agent strip on the left,
+ *    collapsible activity panel on the right (scrolls inside itself).
+ *  - portrait: office full width and one screen tall minus the top bar (strip 2x2 under it),
+ *    activity below; the page scrolls.
+ */
 .office-layout {
+  --pad: 1rem;
   flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
-  gap: 1rem;
-  padding: 1rem;
-  align-items: start;
+  gap: var(--pad);
+  padding: var(--pad);
 }
 .office {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
+  min-height: 0;
 }
 .office-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  aspect-ratio: 1 / 1;
-  max-height: calc(100vh - 170px);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
-  display: grid;
-  place-items: center;
 }
-.office-canvas canvas {
+.office-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.office-stage canvas {
   display: block;
   image-rendering: pixelated;
+}
+.office-canvas .error {
+  position: absolute;
+  inset: 40% 1rem auto;
+  margin: 0;
+  text-align: center;
 }
 .agent-strip {
   list-style: none;
@@ -264,7 +284,12 @@ button.link {
   grid-template-columns: auto 1fr;
   column-gap: 0.4rem;
   align-items: center;
+  align-content: center;
   font-size: 0.85rem;
+  line-height: 1.35;
+  /* Always room for name + state + detail, so the strip (and the office canvas above it) keeps
+     its height when a detail line comes or goes. */
+  min-height: calc(3lh + 1rem + 2px);
 }
 .agent-strip li.blocked {
   background: #3b1d1d;
@@ -298,10 +323,7 @@ button.link {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 0.75rem;
-  max-height: calc(100vh - 100px);
-  overflow-y: auto;
-  position: sticky;
-  top: 70px;
+  min-width: 0;
 }
 .feed-head {
   display: flex;
@@ -456,27 +478,120 @@ button.link {
   flex: 1;
 }
 
-/* ---------- phone ---------- */
-@media (max-width: 860px) {
+/* ---------- activity panel: landscape side panel / portrait section ---------- */
+.feed-panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 0.5rem;
+}
+.feed-panel-body {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.feed-panel-body > .feed {
+  flex: 1 1 auto;
+}
+.feed-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: 2rem;
+  padding: 0.7rem 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.feed-toggle:hover,
+.feed-toggle:focus-visible {
+  color: var(--text);
+  border-color: var(--gold);
+}
+.feed-toggle-label {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.08em;
+}
+
+@media (orientation: landscape) {
+  /* Exactly one screen tall: top bar + office (canvas grows) + strip. */
+  .app.tab-office {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
   .office-layout {
-    grid-template-columns: 1fr;
-    padding: 0.6rem;
-    gap: 0.6rem;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .office-canvas {
-    max-height: none;
+  .feed-panel-body {
+    width: clamp(260px, 24vw, 340px);
   }
-  .feed {
-    position: static;
-    max-height: none;
+  .feed-panel-body > .feed {
+    overflow-y: auto;
+  }
+  .office-layout.feed-closed .feed-panel-body {
+    display: none;
+  }
+}
+
+@media (orientation: portrait) {
+  .office-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .office {
+    /* As tall as the screen allows below the top bar; the 2x2 strip sits inside this height. */
+    height: calc(100vh - var(--topbar-h, 56px) - 2 * var(--pad));
+    height: calc(100dvh - var(--topbar-h, 56px) - 2 * var(--pad));
+    min-height: 320px;
   }
   .agent-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .feed-toggle {
+    display: none;
+  }
+  .feed-panel-body {
+    flex: 1;
+  }
+}
+
+/* Short landscape screens (phones on their side): keep the office as tall as possible. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .office-layout {
+    --pad: 0.5rem;
+  }
+  .office {
+    gap: 0.4rem;
+  }
+  .topbar {
+    padding-top: max(0.35rem, env(safe-area-inset-top));
+    padding-bottom: 0.35rem;
+  }
+  .agent-strip li {
+    padding: 0.3rem 0.5rem;
+    min-height: calc(2lh + 0.6rem + 2px);
+  }
+  .agent-strip .detail {
+    display: none;
+  }
+}
+
+/* ---------- small screens ---------- */
+@media (max-width: 860px) {
+  .office-layout {
+    --pad: 0.6rem;
   }
   .topbar {
     gap: 0.5rem;
     padding: 0.5rem 0.6rem;
   }
+}
+@media (max-width: 860px) and (orientation: portrait) {
   .tabs {
     order: 3;
     width: 100%;

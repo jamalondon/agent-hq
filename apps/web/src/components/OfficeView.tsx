@@ -52,7 +52,9 @@ export function OfficeView() {
 
   return (
     <section className="office" aria-label="Office">
-      <div className="office-canvas" ref={host} data-testid="office-canvas">
+      <div className="office-canvas" data-testid="office-canvas">
+        {/* Phaser sizes its canvas to this inner stage (Scale.RESIZE), so the frame's border never counts. */}
+        <div className="office-stage" ref={host} />
         {failed && <p className="error">The office scene failed to load. Refresh to try again.</p>}
       </div>
       <ul className="agent-strip">

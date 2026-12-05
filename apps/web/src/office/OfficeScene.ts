@@ -1,7 +1,11 @@
 import Phaser from 'phaser';
 import { AGENT_IDS, AGENT_NAMES, type AgentId, type InteractionKind, type OfficeAgent } from '@agent-hq/shared';
 import { AGENT_THEME } from '../agents';
-import { DESKS, MEETING, WANDER_POINTS, WORLD, facingFor, planPath, targetFor, type Facing, type Point } from './layout';
+import { DESKS, MEETING, OFFICE_MAP, WANDER_POINTS, facingFor, planPath, targetFor, type Facing, type Point } from './layout';
+import { fitZoom, surroundBands, visibleWorld, type Band, type BandSide } from './viewport';
+
+/** The repeated edge tiles outside the map are dimmed a little so the real room still reads as the room. */
+const SURROUND_TINT = 0xb4bcc8;
 
 const FRAME = { front: 0, back: 1, side: 2, talk: 3 } as const;
 const WALK_SPEED = 150; // world px / second
@@ -291,6 +295,8 @@ export interface OfficeSceneData {
 export class OfficeScene extends Phaser.Scene {
   private actors = new Map<AgentId, Actor>();
   private initData!: OfficeSceneData;
+  private world: { width: number; height: number } = { width: OFFICE_MAP.width, height: OFFICE_MAP.height };
+  private surround = new Map<BandSide, Phaser.GameObjects.TileSprite>();
 
   constructor() {
     super('office');
@@ -301,11 +307,14 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   preload(): void {
-    this.load.image('office', `${ART_BASE}office.png`);
+    this.load.image('office', `${ART_BASE}${OFFICE_MAP.image}`);
     for (const id of AGENT_IDS) this.load.spritesheet(`agent-${id}`, `${ART_BASE}${id}.png`, { frameWidth: 96, frameHeight: 128 });
   }
 
   create(): void {
+    // World size comes from the map image itself, so a wider/taller map just works.
+    const src = this.textures.get('office').getSourceImage();
+    this.world = { width: src.width || OFFICE_MAP.width, height: src.height || OFFICE_MAP.height };
     this.add.image(0, 0, 'office').setOrigin(0, 0).setDepth(-10_000);
     // Desk fronts redrawn above seated agents.
     for (const id of AGENT_IDS) {
@@ -316,8 +325,47 @@ export class OfficeScene extends Phaser.Scene {
     }
     for (const id of AGENT_IDS) this.actors.set(id, new Actor(this, id, this.initData.agents[id]));
     if (this.initData.debug) this.drawDebug();
-    this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height);
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.fitView, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.fitView, this));
+    this.fitView();
     this.initData.onReady(this);
+  }
+
+  /**
+   * Zoom so the whole map fits the canvas, centre it, and fill the leftover space by repeating the
+   * map's edge tiles. Runs on every canvas resize (window resize, rotation, feed panel toggle);
+   * actors and tweens are untouched, so nothing restarts.
+   */
+  fitView(): void {
+    const { width: viewW, height: viewH } = this.scale.gameSize;
+    if (viewW < 1 || viewH < 1) return; // tab hidden; refit when it is shown again
+    const { width: worldW, height: worldH } = this.world;
+    const cam = this.cameras.main;
+    const zoom = fitZoom(viewW, viewH, worldW, worldH);
+    cam.setSize(viewW, viewH).setZoom(zoom).centerOn(worldW / 2, worldH / 2);
+    this.layoutSurround(surroundBands(visibleWorld(viewW, viewH, worldW, worldH, zoom), worldW, worldH, OFFICE_MAP.tileSize));
+  }
+
+  private layoutSurround(bands: Band[]): void {
+    const tex = this.textures.get('office');
+    const used = new Set<BandSide>();
+    for (const b of bands) {
+      used.add(b.side);
+      const frame = `surround-${b.side}`;
+      const s = b.source;
+      // (Re)define the source frame each time: cheap, and stays right if the map size changes.
+      if (tex.has(frame)) tex.remove(frame);
+      tex.add(frame, 0, s.x, s.y, s.width, s.height);
+      let band = this.surround.get(b.side);
+      if (!band) {
+        band = this.add.tileSprite(0, 0, b.rect.width, b.rect.height, 'office', frame).setOrigin(0, 0).setDepth(-20_000).setTint(SURROUND_TINT);
+        this.surround.set(b.side, band);
+      } else {
+        band.setFrame(frame).setSize(b.rect.width, b.rect.height);
+      }
+      band.setPosition(b.rect.x, b.rect.y).setTilePosition(0, 0).setVisible(true);
+    }
+    for (const [side, band] of this.surround) if (!used.has(side)) band.setVisible(false);
   }
 
   override update(_time: number, delta: number): void {

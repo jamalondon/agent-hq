@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { AGENT_IDS, AGENT_NAMES, type AgentId, type PublicUser } from '@agent-hq/shared';
 import { AGENT_THEME } from '../agents';
 import { useConnection, useOfficeModel } from '../live/useHq';
+import { feedOpenByDefault } from '../office/viewport';
 import { ActivityFeed } from './ActivityFeed';
 import { OfficeView } from './OfficeView';
 
@@ -10,6 +11,38 @@ type Tab = 'office' | 'chat' | 'files';
 interface Props {
   user: PublicUser;
   onLogout: () => void;
+}
+
+/**
+ * Open/closed state of the landscape activity panel. Until Jamal toggles it, it follows the
+ * screen width (open from 1280px); after a toggle his choice sticks for the session.
+ */
+function useFeedPanel(): [boolean, () => void] {
+  const [wide, setWide] = useState(() => feedOpenByDefault(window.innerWidth));
+  const [choice, setChoice] = useState<boolean | null>(null);
+  useEffect(() => {
+    const onResize = (): void => setWide(feedOpenByDefault(window.innerWidth));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const open = choice ?? wide;
+  return [open, () => setChoice(!open)];
+}
+
+/** Live border-box height of an element (the top bar wraps on small screens). */
+function useElementHeight(ref: RefObject<HTMLElement | null>): number {
+  const [h, setH] = useState(56);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = (): void => setH(Math.round(el.getBoundingClientRect().height) || 56);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return h;
 }
 
 function ConnectionBadge() {
@@ -94,9 +127,12 @@ function FilesStub() {
 
 export function Dashboard({ user, onLogout }: Props) {
   const [tab, setTab] = useState<Tab>('office');
+  const [feedOpen, toggleFeed] = useFeedPanel();
+  const topbar = useRef<HTMLElement>(null);
+  const topbarH = useElementHeight(topbar);
   return (
-    <div className="app">
-      <header className="topbar">
+    <div className={`app tab-${tab}`} style={{ '--topbar-h': `${topbarH}px` } as CSSProperties}>
+      <header className="topbar" ref={topbar}>
         <h1>
           Agent <span>HQ</span>
         </h1>
@@ -114,10 +150,30 @@ export function Dashboard({ user, onLogout }: Props) {
           </button>
         </div>
       </header>
-      {/* Kept mounted (just hidden) so the scene and feed don't restart on every tab switch. */}
-      <main className="office-layout" hidden={tab !== 'office'}>
+      {/* Kept mounted (just hidden) so the scene and feed don't restart on every tab switch.
+          Landscape: office fills the main area, activity is a collapsible side panel.
+          Portrait: office full width, agent strip 2x2 under it, activity below (see styles.css). */}
+      <main className={`office-layout ${feedOpen ? 'feed-open' : 'feed-closed'}`} hidden={tab !== 'office'}>
         <OfficeView />
-        <ActivityFeed />
+        <aside className="feed-panel">
+          <button
+            type="button"
+            className="feed-toggle"
+            aria-expanded={feedOpen}
+            aria-controls="activity-panel"
+            aria-label={feedOpen ? 'Hide activity' : 'Show activity'}
+            title={feedOpen ? 'Hide activity' : 'Show activity'}
+            onClick={toggleFeed}
+          >
+            <span aria-hidden>{feedOpen ? '›' : '‹'}</span>
+            <span className="feed-toggle-label" aria-hidden>
+              Activity
+            </span>
+          </button>
+          <div className="feed-panel-body" id="activity-panel">
+            <ActivityFeed />
+          </div>
+        </aside>
       </main>
       {tab === 'chat' && (
         <main className="single">

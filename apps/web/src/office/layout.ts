@@ -4,7 +4,21 @@ import { AGENT_IDS, type AgentId, type OfficeAgent } from '@agent-hq/shared';
  * Office floor plan in world pixels, matched to the placeholder map (public/art/office.png,
  * 1024x1024, Hilo's concept art). When the final tile map lands, only this file should change.
  */
-export const WORLD = { width: 1024, height: 1024 } as const;
+
+/** The map image and its grid. The scene sizes the world from the loaded image itself. */
+export interface OfficeMap {
+  /** File under public/art/. */
+  image: string;
+  /** Expected pixel size of `image` (world units). The scene trusts the real image if they differ. */
+  width: number;
+  height: number;
+  /** Tile edge in px; the strip of map repeated past the map edges is one tile wide. */
+  tileSize: number;
+}
+
+export const OFFICE_MAP: OfficeMap = { image: 'office.png', width: 1024, height: 1024, tileSize: 32 };
+
+export const WORLD = { width: OFFICE_MAP.width, height: OFFICE_MAP.height } as const;
 
 export interface Point {
   x: number;
