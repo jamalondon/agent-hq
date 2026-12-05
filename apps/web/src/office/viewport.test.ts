@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { feedOpenByDefault, fitZoom, orientationOf, surroundBands, visibleWorld } from './viewport';
+import { feedOpenByDefault, fitZoom, orientationOf, surroundBands, surroundPlan, visibleWorld } from './viewport';
+import { OFFICE_MAP } from './layout';
 
 describe('fitZoom', () => {
   it('fits the whole map by its tighter side', () => {
@@ -73,5 +74,24 @@ describe('visibleWorld + surroundBands', () => {
   it('adds corner bands when both axes have slack (zoom snapped down)', () => {
     const bands = surroundBands(visibleWorld(1400, 1200, 1024, 1024, 1), 1024, 1024, 32);
     expect(bands).toHaveLength(8);
+  });
+});
+
+describe('surroundPlan', () => {
+  const view = visibleWorld(1920, 1080, 1024, 1024, 1);
+
+  it('flat colour: camera background only, no tile bands', () => {
+    expect(surroundPlan({ kind: 'color', color: '#7a8595' }, view, 1024, 1024, 32)).toEqual({ background: '#7a8595', bands: [] });
+  });
+
+  it('edge-repeat: no background override, bands from surroundBands', () => {
+    const plan = surroundPlan({ kind: 'edge-repeat' }, view, 1024, 1024, 32);
+    expect(plan.background).toBeNull();
+    expect(plan.bands).toEqual(surroundBands(view, 1024, 1024, 32));
+    expect(plan.bands.length).toBeGreaterThan(0);
+  });
+
+  it('the isometric placeholder map uses a flat fill (edge-repeat smears its art)', () => {
+    expect(OFFICE_MAP.fill.kind).toBe('color');
   });
 });

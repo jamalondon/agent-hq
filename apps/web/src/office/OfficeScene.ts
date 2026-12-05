@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { AGENT_IDS, AGENT_NAMES, type AgentId, type InteractionKind, type OfficeAgent } from '@agent-hq/shared';
 import { AGENT_THEME } from '../agents';
 import { DESKS, MEETING, OFFICE_MAP, WANDER_POINTS, facingFor, planPath, targetFor, type Facing, type Point } from './layout';
-import { fitZoom, surroundBands, visibleWorld, type Band, type BandSide } from './viewport';
+import { fitZoom, surroundPlan, visibleWorld, type Band, type BandSide } from './viewport';
 
-/** The repeated edge tiles outside the map are dimmed a little so the real room still reads as the room. */
+/** With an edge-repeat fill, the repeated tiles outside the map are dimmed a little so the real room still reads as the room. */
 const SURROUND_TINT = 0xb4bcc8;
 
 const FRAME = { front: 0, back: 1, side: 2, talk: 3 } as const;
@@ -343,7 +343,9 @@ export class OfficeScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const zoom = fitZoom(viewW, viewH, worldW, worldH);
     cam.setSize(viewW, viewH).setZoom(zoom).centerOn(worldW / 2, worldH / 2);
-    this.layoutSurround(surroundBands(visibleWorld(viewW, viewH, worldW, worldH, zoom), worldW, worldH, OFFICE_MAP.tileSize));
+    const plan = surroundPlan(OFFICE_MAP.fill, visibleWorld(viewW, viewH, worldW, worldH, zoom), worldW, worldH, OFFICE_MAP.tileSize);
+    if (plan.background) cam.setBackgroundColor(plan.background);
+    this.layoutSurround(plan.bands);
   }
 
   private layoutSurround(bands: Band[]): void {

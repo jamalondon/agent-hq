@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { AgentId, InteractionKind } from '@agent-hq/shared';
 import type { OfficeModel } from '../live/officeModel';
 import { OfficeScene } from './OfficeScene';
+import { OFFICE_MAP } from './layout';
 
 export interface OfficeController {
   setModel(model: OfficeModel): void;
@@ -21,7 +22,8 @@ export function createOfficeGame(parent: HTMLElement, initial: OfficeModel, opts
     parent,
     width: Math.max(1, parent.clientWidth),
     height: Math.max(1, parent.clientHeight),
-    backgroundColor: '#11151c',
+    // Same colour as a flat map surround, so the first frame before the scene fits doesn't flash dark.
+    backgroundColor: OFFICE_MAP.fill.kind === 'color' ? OFFICE_MAP.fill.color : '#11151c',
     pixelArt: true,
     banner: false,
     scale: { mode: Phaser.Scale.RESIZE, resizeInterval: 100 },

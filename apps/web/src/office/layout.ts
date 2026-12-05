@@ -1,4 +1,5 @@
 import { AGENT_IDS, type AgentId, type OfficeAgent } from '@agent-hq/shared';
+import type { SurroundFill } from './viewport';
 
 /**
  * Office floor plan in world pixels, matched to the placeholder map (public/art/office.png,
@@ -14,9 +15,22 @@ export interface OfficeMap {
   height: number;
   /** Tile edge in px; the strip of map repeated past the map edges is one tile wide. */
   tileSize: number;
+  /** How the space around the map is filled when the screen's shape differs from the map's. */
+  fill: SurroundFill;
 }
 
-export const OFFICE_MAP: OfficeMap = { image: 'office.png', width: 1024, height: 1024, tileSize: 32 };
+/**
+ * The placeholder art is isometric on a plain blue-grey backdrop, so the surround is that flat colour
+ * (sampled from office.png's border, about rgb(122,133,149)) and the map edge disappears into it.
+ * Hilo's top-down tile map should switch to `{ kind: 'edge-repeat' }`.
+ */
+export const OFFICE_MAP: OfficeMap = {
+  image: 'office.png',
+  width: 1024,
+  height: 1024,
+  tileSize: 32,
+  fill: { kind: 'color', color: '#7a8595' },
+};
 
 export const WORLD = { width: OFFICE_MAP.width, height: OFFICE_MAP.height } as const;
 

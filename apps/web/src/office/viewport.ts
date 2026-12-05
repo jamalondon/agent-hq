@@ -3,7 +3,7 @@
  *
  * The canvas always fills its container (Phaser Scale.RESIZE). The camera zooms so the whole
  * map fits and centres it; whatever is left over beside/above/below the map is filled by
- * repeating the map's edge tiles (see `surroundBands`).
+ * either a flat colour or repeated map edge tiles, per the map's `SurroundFill` (see `surroundPlan`).
  */
 
 export interface Rect {
@@ -88,4 +88,26 @@ export function surroundBands(view: Rect, worldW: number, worldH: number, tile: 
   add('bottom-left', { x: -left, y: worldH, width: left, height: bottom }, { x: 0, y: worldH - t, width: t, height: t });
   add('bottom-right', { x: worldW, y: worldH, width: right, height: bottom }, { x: worldW - t, y: worldH - t, width: t, height: t });
   return bands;
+}
+
+/**
+ * How the space around the map is filled.
+ * - `color`: one flat colour (camera background). Use for maps whose border is a plain backdrop,
+ *   e.g. the isometric placeholder, where repeating the edge would smear furniture into streaks.
+ * - `edge-repeat`: repeat the outermost tile row/column (see `surroundBands`). Use for top-down tile
+ *   maps whose edge tiles are clean wall/floor tiles.
+ */
+export type SurroundFill = { kind: 'color'; color: string } | { kind: 'edge-repeat' };
+
+export interface SurroundPlan {
+  /** Camera background colour, or null to keep the game default. */
+  background: string | null;
+  /** Edge-repeat bands to draw (empty for a flat fill). */
+  bands: Band[];
+}
+
+/** What to draw around the map for a given fill strategy and visible world rect. */
+export function surroundPlan(fill: SurroundFill, view: Rect, worldW: number, worldH: number, tile: number): SurroundPlan {
+  if (fill.kind === 'color') return { background: fill.color, bands: [] };
+  return { background: null, bands: surroundBands(view, worldW, worldH, tile) };
 }
