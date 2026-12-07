@@ -91,7 +91,10 @@ describe('surroundPlan', () => {
     expect(plan.bands.length).toBeGreaterThan(0);
   });
 
-  it('the tile map uses an edge-repeat fill', () => {
-    expect(OFFICE_MAP.fill.kind).toBe('edge-repeat');
+  it('the tile map uses a flat color fill', () => {
+    expect(OFFICE_MAP.fill.kind).toBe('color');
+    if (OFFICE_MAP.fill.kind === 'color') {
+      expect(OFFICE_MAP.fill.color).toBe('#b0c0c2');
+    }
   });
 });

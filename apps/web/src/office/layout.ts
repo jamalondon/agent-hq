@@ -21,14 +21,14 @@ export interface OfficeMap {
 }
 
 /**
- * Hilo's top-down tile map uses edge-repeat to seamlessly fill wide screens.
+ * Hilo's top-down tile map uses a flat background color to seamlessly fill wide screens.
  */
 export const OFFICE_MAP: OfficeMap = {
   image: `office/${officeData.image}`,
   width: officeData.width,
   height: officeData.height,
   tileSize: officeData.tileSize,
-  fill: { kind: 'edge-repeat' },
+  fill: { kind: 'color', color: '#b0c0c2' },
 };
 
 export const WORLD = { width: OFFICE_MAP.width, height: OFFICE_MAP.height } as const;
