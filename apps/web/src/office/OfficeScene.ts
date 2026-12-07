@@ -7,13 +7,12 @@ import { fitZoom, surroundPlan, visibleWorld, type Band, type BandSide } from '.
 /** With an edge-repeat fill, the repeated tiles outside the map are dimmed a little so the real room still reads as the room. */
 const SURROUND_TINT = 0xb4bcc8;
 
-const FRAME = { front: 0, back: 1, side: 2, talk: 3 } as const;
 const WALK_SPEED = 150; // world px / second
-const SPRITE_SCALE = 0.9;
-const ART_BASE = `${import.meta.env.BASE_URL}art/`;
+const SPRITE_SCALE = 2;
+const ART_BASE = `${import.meta.env.BASE_URL}game/`;
 
 /** Top of the head (frames are 128 tall, art is 112 tall to the feet). Tag sits just above it so desks never hide it. */
-const HEAD_Y = -112 * SPRITE_SCALE;
+const HEAD_Y = -48 * SPRITE_SCALE;
 const TAG_Y = HEAD_Y - 18;
 const ICON_Y = TAG_Y - 18;
 
@@ -35,7 +34,6 @@ class Actor {
   private poseTweens: Phaser.Tweens.Tween[] = [];
   private wanderTimer: Phaser.Time.TimerEvent | null = null;
   private wandering = false;
-  private stepClock = 0;
 
   constructor(
     private readonly scene: OfficeScene,
@@ -46,7 +44,8 @@ class Actor {
     const t = targetFor(initial);
     this.targetKey = t.key;
     this.root = scene.add.container(t.point.x, t.point.y);
-    this.sprite = scene.add.sprite(0, 0, `agent-${id}`, FRAME.front).setOrigin(0.5, 1).setScale(SPRITE_SCALE);
+    const animData = scene.cache.json.get(`agentData-${id}`);
+    this.sprite = scene.add.sprite(0, 0, `agent-${id}`).setOrigin(animData?.origin?.x ?? 0.5, animData?.origin?.y ?? 0.979).setScale(SPRITE_SCALE);
     this.icon = scene.add
       .text(0, ICON_Y, '', { fontFamily: 'monospace', fontSize: '26px', fontStyle: 'bold', color: '#ffffff', stroke: '#000000', strokeThickness: 5 })
       .setOrigin(0.5, 1);
@@ -70,12 +69,8 @@ class Actor {
   }
 
   /** Called every frame: y-sort and the walking bob. */
-  tick(delta: number): void {
+  tick(_delta: number): void {
     this.root.setDepth(this.root.y);
-    if (this.walking) {
-      this.stepClock += delta;
-      this.sprite.y = -Math.abs(Math.sin(this.stepClock / 90)) * 5;
-    }
   }
 
   update(next: OfficeAgent): void {
@@ -93,11 +88,23 @@ class Actor {
   }
 
   private face(f: Facing): void {
-    if (f === 'left' || f === 'right') {
-      this.sprite.setFrame(FRAME.side).setFlipX(f === 'left');
+    const playAnim = (suffix: string) => {
+      const animKey = `${this.id}_${suffix}`;
+      if (this.sprite.anims.currentAnim?.key !== animKey) {
+        this.sprite.play(animKey, true);
+      }
+    };
+    if (this.walking) {
+      if (f === 'left') playAnim('walk_left');
+      else if (f === 'right') playAnim('walk_right');
+      else if (f === 'back') playAnim('walk_up');
+      else playAnim('walk_down');
     } else {
-      this.sprite.setFrame(f === 'back' ? FRAME.back : FRAME.front).setFlipX(false);
+      if (this.data.state === 'working') playAnim('typing');
+      else if (this.data.state === 'talking') playAnim('talking');
+      else playAnim('idle');
     }
+    this.sprite.setFlipX(false);
   }
 
   private applyPresence(): void {
@@ -112,7 +119,7 @@ class Actor {
     for (const t of this.poseTweens) t.stop();
     this.poseTimers = [];
     this.poseTweens = [];
-    this.sprite.setAngle(0).setY(0).setScale(SPRITE_SCALE);
+    this.sprite.setAngle(0).setScale(SPRITE_SCALE);
     this.icon.setText('').setY(ICON_Y).setColor('#ffffff');
     this.hideBubble();
   }
@@ -126,24 +133,10 @@ class Actor {
     const s = this.scene;
     switch (this.data.state) {
       case 'working': {
-        // Typing: tiny quick jitter + code glyphs floating up from the keyboard.
-        this.poseTweens.push(s.tweens.add({ targets: this.sprite, y: -2, duration: 110, yoyo: true, repeat: -1, ease: 'Stepped' }));
         this.poseTimers.push(s.time.addEvent({ delay: 650, loop: true, callback: () => this.floatGlyph() }));
         break;
       }
       case 'talking': {
-        if (t.facing === 'front' || t.facing === 'back') this.sprite.setFrame(FRAME.talk);
-        let open = false;
-        this.poseTimers.push(
-          s.time.addEvent({
-            delay: 380,
-            loop: true,
-            callback: () => {
-              open = !open;
-              if (t.facing === 'front' || t.facing === 'back') this.sprite.setFrame(open ? FRAME.talk : FRAME.front);
-            },
-          }),
-        );
         this.showBubble('…', 0);
         break;
       }
@@ -159,8 +152,6 @@ class Actor {
       case 'walking':
       case 'idle':
       default:
-        // Breathing.
-        this.poseTweens.push(s.tweens.add({ targets: this.sprite, scaleY: SPRITE_SCALE * 1.015, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
         break;
     }
     this.scheduleWander();
@@ -308,12 +299,28 @@ export class OfficeScene extends Phaser.Scene {
 
   preload(): void {
     this.load.image('office', `${ART_BASE}${OFFICE_MAP.image}`);
-    for (const id of AGENT_IDS) this.load.spritesheet(`agent-${id}`, `${ART_BASE}${id}.png`, { frameWidth: 96, frameHeight: 128 });
+    for (const id of AGENT_IDS) {
+      this.load.json(`agentData-${id}`, `${ART_BASE}sprites/${id}.json`);
+      this.load.spritesheet(`agent-${id}`, `${ART_BASE}sprites/${id}.png`, { frameWidth: 32, frameHeight: 48 });
+    }
   }
 
   create(): void {
+    for (const id of AGENT_IDS) {
+      const data = this.cache.json.get(`agentData-${id}`);
+      if (data && data.animations) {
+        for (const [anim, a] of Object.entries<any>(data.animations)) {
+          this.anims.create({
+            key: `${id}_${anim}`,
+            frames: this.anims.generateFrameNumbers(`agent-${id}`, { start: a.start, end: a.end }),
+            frameRate: a.frameRate,
+            repeat: a.repeat
+          });
+        }
+      }
+    }
     // World size comes from the map image itself, so a wider/taller map just works.
-    const src = this.textures.get('office').getSourceImage();
+    const src = this.textures.get('office').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
     this.world = { width: src.width || OFFICE_MAP.width, height: src.height || OFFICE_MAP.height };
     this.add.image(0, 0, 'office').setOrigin(0, 0).setDepth(-10_000);
     // Desk fronts redrawn above seated agents.

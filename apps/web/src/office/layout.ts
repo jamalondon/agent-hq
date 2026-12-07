@@ -25,11 +25,11 @@ export interface OfficeMap {
  * Hilo's top-down tile map should switch to `{ kind: 'edge-repeat' }`.
  */
 export const OFFICE_MAP: OfficeMap = {
-  image: 'office.png',
+  image: 'office/office_bg.png',
   width: 1024,
   height: 1024,
   tileSize: 32,
-  fill: { kind: 'color', color: '#7a8595' },
+  fill: { kind: 'edge-repeat' },
 };
 
 export const WORLD = { width: OFFICE_MAP.width, height: OFFICE_MAP.height } as const;
@@ -58,36 +58,40 @@ export interface Desk {
 }
 
 export const DESKS: Record<AgentId, Desk> = {
-  // Big curved multi-monitor desk, top-left (labelled "Hilo" on the map). Hilo faces the screens.
-  hilo: { seat: { x: 318, y: 440 }, facing: 'back', aisle: { x: 360, y: 540 }, visitor: { x: 430, y: 470 }, cover: null },
-  // Top-right desk by the windows.
-  shilo: { seat: { x: 722, y: 318 }, facing: 'front', aisle: { x: 640, y: 470 }, visitor: { x: 580, y: 400 }, cover: [552, 292, 226, 130] },
-  // Right desk.
-  rilo: { seat: { x: 895, y: 425 }, facing: 'front', aisle: { x: 800, y: 590 }, visitor: { x: 745, y: 520 }, cover: [745, 395, 222, 145] },
-  // Front desk (the lead's desk).
-  milo: { seat: { x: 700, y: 755 }, facing: 'front', aisle: { x: 600, y: 770 }, visitor: { x: 610, y: 820 }, cover: [642, 730, 234, 162] },
+  milo: { seat: { x: 240, y: 380 }, facing: 'back', aisle: { x: 240, y: 316 }, visitor: { x: 240, y: 284 }, cover: [150, 88, 292, 172] },
+  rilo: { seat: { x: 848, y: 284 }, facing: 'front', aisle: { x: 848, y: 348 }, visitor: { x: 848, y: 380 }, cover: [758, 224, 62, 74] },
+  shilo: { seat: { x: 304, y: 796 }, facing: 'front', aisle: { x: 304, y: 860 }, visitor: { x: 304, y: 892 }, cover: [180, 730, 66, 82] },
+  hilo: { seat: { x: 848, y: 924 }, facing: 'left', aisle: { x: 784, y: 924 }, visitor: { x: 752, y: 924 }, cover: [748, 770, 90, 78] },
 };
 
 /** Around the round table in the middle; one chair per agent. */
 export const MEETING: { center: Point; seats: Record<AgentId, Point> } = {
-  center: { x: 500, y: 600 },
+  center: { x: 523, y: 575 },
   seats: {
-    milo: { x: 430, y: 560 },
-    shilo: { x: 575, y: 555 },
-    rilo: { x: 585, y: 680 },
-    hilo: { x: 420, y: 670 },
+    milo: { x: 528, y: 476 },
+    shilo: { x: 624, y: 572 },
+    rilo: { x: 528, y: 668 },
+    hilo: { x: 432, y: 572 },
   },
 };
 
 /** Open floor spots for idle strolls (a pure UI effect; the hub never invents motion). */
 export const WANDER_POINTS: Point[] = [
-  { x: 250, y: 600 },
-  { x: 330, y: 760 },
-  { x: 480, y: 820 },
-  { x: 700, y: 560 },
-  { x: 880, y: 650 },
-  { x: 520, y: 450 },
-  { x: 160, y: 560 },
+  { x: 624, y: 368 },
+  { x: 912, y: 112 },
+  { x: 304, y: 656 },
+  { x: 112, y: 624 },
+  { x: 144, y: 592 },
+  { x: 528, y: 432 },
+  { x: 304, y: 368 },
+  { x: 592, y: 304 },
+  { x: 688, y: 880 },
+  { x: 880, y: 144 },
+  { x: 816, y: 144 },
+  { x: 496, y: 336 },
+  { x: 1008, y: 560 },
+  { x: 752, y: 592 },
+  { x: 304, y: 1008 },
 ];
 
 /** Where an agent should be for its office snapshot entry. */
@@ -110,27 +114,51 @@ export function targetFor(a: Pick<OfficeAgent, 'agent' | 'at' | 'withAgent'>): {
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Every aisle-ish waypoint on open floor. */
-const WAYPOINTS: Point[] = [...AGENT_IDS.map((id) => DESKS[id].aisle), MEETING.center];
+const WALKABLE: number[][] = [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1], [1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]];
+const TILE_SIZE = 32;
 
-function nearestWaypoint(p: Point): Point {
-  let best = WAYPOINTS[0]!;
-  for (const w of WAYPOINTS) if (dist(w, p) < dist(best, p)) best = w;
-  return best;
+function getCR(p: Point) {
+  return { c: Math.floor(p.x / TILE_SIZE), r: Math.floor(p.y / TILE_SIZE) };
 }
 
-/**
- * A walk from `from` to `to` that steps out into the aisle first, so agents don't glide through
- * desks. Very short hops go straight.
- */
 export function planPath(from: Point, to: Point): Point[] {
-  if (dist(from, to) < 90) return [to];
-  const path: Point[] = [];
-  const out = nearestWaypoint(from);
-  const into = nearestWaypoint(to);
-  if (dist(out, from) > 20) path.push(out);
-  if (into !== out && dist(into, to) > 20) path.push(into);
-  path.push(to);
-  return path;
+  if (dist(from, to) < 40) return [to];
+  const start = getCR(from);
+  const end = getCR(to);
+  
+  if (start.c === end.c && start.r === end.r) return [to];
+  
+  const queue = [{ c: start.c, r: start.r, path: [] as Point[] }];
+  const visited = new Set<string>();
+  visited.add(`${start.c},${start.r}`);
+  
+  const dr = [-1, 1, 0, 0, -1, -1, 1, 1];
+  const dc = [0, 0, -1, 1, -1, 1, -1, 1];
+  
+  // Just a failsafe
+  let maxIters = 2000;
+  
+  while (queue.length > 0 && maxIters-- > 0) {
+    const curr = queue.shift()!;
+    if (curr.c === end.c && curr.r === end.r) {
+      return [...curr.path, to];
+    }
+    
+    for (let i = 0; i < 8; i++) {
+      const nr = curr.r + dr[i]!;
+      const nc = curr.c + dc[i]!;
+      if (nr >= 0 && nr < WALKABLE.length && nc >= 0 && nc < WALKABLE[0]!.length && WALKABLE[nr]![nc] === 1) {
+        const key = `${nc},${nr}`;
+        if (!visited.has(key)) {
+          visited.add(key);
+          const nextP = { x: nc * TILE_SIZE + 16, y: nr * TILE_SIZE + 16 };
+          queue.push({ c: nc, r: nr, path: [...curr.path, nextP] });
+        }
+      }
+    }
+  }
+  // Fallback
+  return [to];
 }
 
 /** Sprite frame for a walking step in direction (dx, dy). */
