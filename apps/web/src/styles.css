@@ -171,23 +171,6 @@ button.link {
   margin: 0;
   font-size: 1.15rem;
 }
-.tabs {
-  display: flex;
-  gap: 0.25rem;
-}
-.tabs button {
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0.4rem 0.8rem;
-  cursor: pointer;
-  color: var(--muted);
-}
-.tabs button.active {
-  color: var(--text);
-  background: var(--panel-2);
-  border-color: var(--line);
-}
 .topbar-right {
   margin-left: auto;
   display: flex;
@@ -219,12 +202,11 @@ button.link {
 }
 
 /* ---------- office ----------
- * The office canvas always fills the space it is given; Phaser (Scale.RESIZE) zooms the map to fit
- * and fills the rest by repeating the map's edge tiles. Two layouts, picked by orientation:
- *  - landscape: the page is exactly one screen tall; office + one-row agent strip on the left,
+ * v1.1, one screen. The office canvas always fills the space it is given (office/game.ts sizes
+ * it; the scene zooms the map to fit). Two layouts, picked by orientation:
+ *  - landscape: the page is exactly one screen tall; office over the chat dock on the left,
  *    collapsible activity panel on the right (scrolls inside itself).
- *  - portrait: office full width and one screen tall minus the top bar (strip 2x2 under it),
- *    activity below; the page scrolls.
+ *  - portrait: office, then chat dock, then activity; the page scrolls.
  */
 .office-layout {
   --pad: 1rem;
@@ -234,7 +216,15 @@ button.link {
   gap: var(--pad);
   padding: var(--pad);
 }
+.main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+}
 .office {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -265,42 +255,6 @@ button.link {
   inset: 40% 1rem auto;
   margin: 0;
   text-align: center;
-}
-.agent-strip {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-.agent-strip li {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-left-width: 4px;
-  border-radius: 9px;
-  padding: 0.5rem 0.6rem;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 0.4rem;
-  align-items: center;
-  align-content: center;
-  font-size: 0.85rem;
-  line-height: 1.35;
-  /* Always room for name + state + detail, so the strip (and the office canvas above it) keeps
-     its height when a detail line comes or goes. */
-  min-height: calc(3lh + 1rem + 2px);
-}
-.agent-strip li.blocked {
-  background: #3b1d1d;
-}
-.agent-strip .state,
-.agent-strip .detail {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .presence {
   display: inline-block;
@@ -375,6 +329,38 @@ button.link {
   border-radius: 8px;
   border: 1px solid transparent;
 }
+/* v1.1: card items are buttons that focus the chat on that card. */
+.feed-item.clickable {
+  display: block;
+  padding: 0;
+}
+.feed-item-btn {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.feed-item.clickable:hover,
+.feed-item-btn:focus-visible {
+  border-color: var(--line);
+  background: var(--panel-2);
+  outline: none;
+}
+.feed-item.alert.clickable:hover {
+  background: #4a2323;
+}
+.feed-item.selected {
+  border-color: var(--gold);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
 .feed-item.alert {
   background: #3b1d1d;
   border-color: var(--bad);
@@ -427,57 +413,6 @@ button.link {
   margin: 0.5rem auto 0;
 }
 
-/* ---------- chat / files stubs ---------- */
-.single {
-  padding: 1rem;
-  max-width: 760px;
-  width: 100%;
-  margin: 0 auto;
-}
-.stub {
-  display: grid;
-  gap: 0.75rem;
-}
-.stub-body {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-top-width: 4px;
-  border-radius: 12px;
-  padding: 1.25rem;
-}
-.stub-body h2 {
-  margin-top: 0;
-}
-.agent-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.4rem;
-}
-.agent-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.55rem 0.4rem;
-  border: 2px solid;
-  border-radius: 9px;
-  cursor: pointer;
-  font-weight: 700;
-  position: relative;
-  overflow: hidden;
-}
-.g-stripe {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  display: flex;
-}
-.g-stripe i {
-  flex: 1;
-}
-
 /* ---------- activity panel: landscape side panel / portrait section ---------- */
 .feed-panel {
   min-width: 0;
@@ -519,8 +454,8 @@ button.link {
 }
 
 @media (orientation: landscape) {
-  /* Exactly one screen tall: top bar + office (canvas grows) + strip. */
-  .app.tab-office {
+  /* Exactly one screen tall: top bar + office (canvas grows) + chat dock. */
+  .app {
     height: 100vh;
     height: 100dvh;
     min-height: 0;
@@ -544,13 +479,11 @@ button.link {
     grid-template-columns: minmax(0, 1fr);
   }
   .office {
-    /* As tall as the screen allows below the top bar; the 2x2 strip sits inside this height. */
-    height: calc(100vh - var(--topbar-h, 56px) - 2 * var(--pad));
-    height: calc(100dvh - var(--topbar-h, 56px) - 2 * var(--pad));
-    min-height: 320px;
-  }
-  .agent-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Most of the screen below the top bar; the chat dock follows. */
+    flex: none;
+    height: calc(62vh - var(--topbar-h, 56px));
+    height: calc(62dvh - var(--topbar-h, 56px));
+    min-height: 280px;
   }
   .feed-toggle {
     display: none;
@@ -572,12 +505,11 @@ button.link {
     padding-top: max(0.35rem, env(safe-area-inset-top));
     padding-bottom: 0.35rem;
   }
-  .agent-strip li {
-    padding: 0.3rem 0.5rem;
-    min-height: calc(2lh + 0.6rem + 2px);
+  .main-col {
+    gap: 0.4rem;
   }
-  .agent-strip .detail {
-    display: none;
+  .transcript {
+    max-height: 22vh;
   }
 }
 
@@ -591,12 +523,297 @@ button.link {
     padding: 0.5rem 0.6rem;
   }
 }
-@media (max-width: 860px) and (orientation: portrait) {
-  .tabs {
-    order: 3;
-    width: 100%;
+
+/* ---------- v1.1 chat dock (under the office) ---------- */
+.chat-dock {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.6rem;
+  min-width: 0;
+}
+.dock-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dock-toggle {
+  margin-left: auto;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.agent-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.agent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border: 1.5px solid;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.pill-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  background: var(--gold);
+  color: #1b1405;
+}
+.focus-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--gold);
+  background: #2a2412;
+  font-size: 0.85rem;
+}
+.focus-bar.alert {
+  border-color: var(--bad);
+  background: #3b1d1d;
+}
+.focus-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.focus-label {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--gold);
+  color: #1b1405;
+}
+.focus-bar.alert .focus-label {
+  background: var(--bad);
+  color: #1b0d0d;
+}
+.focus-summary {
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.icon-btn {
+  flex: none;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.25rem 0.4rem;
+}
+.icon-btn:hover,
+.icon-btn:focus-visible {
+  color: var(--text);
+  border-color: var(--line);
+}
+.transcript {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 4rem;
+  max-height: 26vh;
+  max-height: 26dvh;
+  overflow-y: auto;
+}
+.msg {
+  display: flex;
+}
+.msg.owner {
+  justify-content: flex-end;
+}
+.bubble {
+  max-width: min(80%, 640px);
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.msg.owner .bubble {
+  background: #23304a;
+  border-color: #33456a;
+}
+.msg.failed .bubble {
+  border-color: var(--bad);
+}
+.who {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.who time {
+  font-weight: 400;
+}
+.bubble .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg-status {
+  font-size: 0.7rem;
+  color: var(--muted);
+  align-self: flex-end;
+}
+.msg.failed .msg-status {
+  color: var(--bad);
+}
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.file-chip {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.file-chip:hover {
+  border-color: var(--gold);
+}
+.older {
+  text-align: center;
+}
+.dots {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0.2rem 0;
+}
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: hq-blink 1.2s infinite ease-in-out;
+}
+.dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes hq-blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
   }
-  .tabs button {
-    flex: 1;
+  40% {
+    opacity: 1;
   }
+}
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  field-sizing: content;
+  min-height: 2.4rem;
+  max-height: 8rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+}
+.composer textarea:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+.attach {
+  font-size: 1.15rem;
+  padding: 0.45rem 0.5rem;
+}
+.send {
+  padding: 0.55rem 1rem;
+}
+.pending-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.pending-files li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.2rem 0.15rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  background: var(--bg);
+}
+.pending-files li.error {
+  border-color: var(--bad);
+}
+.pending-files li.done {
+  border-color: var(--ok);
+}
+.pending-files .name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgb(10 14 20 / 0.72);
+  border: 3px dashed var(--gold);
+  pointer-events: none;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--gold);
 }

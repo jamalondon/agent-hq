@@ -1,4 +1,5 @@
 import type { AgentId } from './agents.js';
+import type { Board } from './events.js';
 
 export type ChatRole = 'owner' | 'agent';
 
@@ -14,6 +15,8 @@ export const CHAT_LIMITS = {
   agentTextMaxChars: 32000,
   historyDefaultLimit: 50,
   historyMaxLimit: 200,
+  maxAttachments: 10,
+  topicTitleMaxChars: 300,
 } as const;
 
 export interface ChatMessage {
@@ -28,8 +31,28 @@ export interface ChatMessage {
   error: string | null;
   /** For agent replies: the owner message being answered, when the bridge knows it. */
   replyToId: number | null;
+  /**
+   * v1.1: the kanban card this message is about (Jamal clicked an activity item to focus it).
+   * Agent replies inherit the topic of the message they answer.
+   */
+  topic: ChatTopic | null;
+  /** v1.1: files Jamal attached (uploaded first via POST /api/hq/files, then referenced by id). */
+  attachments: ChatAttachment[];
   /** ISO 8601. */
   createdAt: string;
+}
+
+export interface ChatTopic {
+  taskId: string;
+  board: Board | null;
+  title: string | null;
+}
+
+export interface ChatAttachment {
+  /** SharedFile id (direction `in`). */
+  id: string;
+  name: string;
+  size: number;
 }
 
 export interface ConversationSummary {

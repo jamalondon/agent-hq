@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { AGENT_IDS, AGENT_NAMES, type AgentId, type PublicUser } from '@agent-hq/shared';
-import { AGENT_THEME } from '../agents';
+import type { AgentId, PublicUser } from '@agent-hq/shared';
+import type { Focus } from '../live/focus';
 import { useConnection, useOfficeModel } from '../live/useHq';
 import { feedOpenByDefault } from '../office/viewport';
 import { ActivityFeed } from './ActivityFeed';
+import { ChatDock } from './ChatDock';
 import { OfficeView } from './OfficeView';
-
-type Tab = 'office' | 'chat' | 'files';
 
 interface Props {
   user: PublicUser;
@@ -65,84 +64,27 @@ function ConnectionBadge() {
   );
 }
 
-function AgentTabs({ selected, onSelect }: { selected: AgentId; onSelect: (a: AgentId) => void }) {
-  const model = useOfficeModel();
-  return (
-    <div className="agent-tabs" role="tablist" aria-label="Agents">
-      {AGENT_IDS.map((id) => {
-        const theme = AGENT_THEME[id];
-        const active = id === selected;
-        return (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={active}
-            className={`agent-tab ${id}`}
-            style={{ background: active ? theme.bg : 'transparent', borderColor: theme.accent, color: active ? '#fff' : theme.accent }}
-            onClick={() => onSelect(id)}
-          >
-            <span className={`presence ${model.agents[id].presence}`} aria-label={model.agents[id].presence} />
-            {AGENT_NAMES[id]}
-            {id === 'hilo' && (
-              <span className="g-stripe" aria-hidden>
-                {theme.stripe.map((c, i) => (
-                  <i key={i} style={{ background: c }} />
-                ))}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** v1.1: chat UI. The hub API is ready (docs/api-contract.md §4); this is a placeholder. */
-function ChatStub() {
-  const [agent, setAgent] = useState<AgentId>('milo');
-  return (
-    <section className="stub" aria-label="Chat">
-      <AgentTabs selected={agent} onSelect={setAgent} />
-      <div className="stub-body" style={{ borderColor: AGENT_THEME[agent].accent }}>
-        <h2>Chat with {AGENT_NAMES[agent]}</h2>
-        <p className="muted">Direct chat with each agent is coming in v1.1. For now, message Milo on Discord.</p>
-      </div>
-    </section>
-  );
-}
-
-/** v1.1: file sharing UI (API ready, §5). Placeholder. */
-function FilesStub() {
-  return (
-    <section className="stub" aria-label="Files">
-      <div className="stub-body">
-        <h2>Files</h2>
-        <p className="muted">
-          Drag-and-drop sharing with the Dell (<code>~/HQ/Inbox</code> and <code>~/HQ/Outbox/&lt;agent&gt;</code>) is coming in v1.1.
-        </p>
-      </div>
-    </section>
-  );
-}
-
+/**
+ * v1.1: one screen. Office on top, chat dock (text + files) underneath, activity on the right.
+ * No page tabs: the office is never hidden, so the scene never has to recover from 0x0.
+ * Clicking a card in the activity feed focuses the chat on that card with the agent involved.
+ */
 export function Dashboard({ user, onLogout }: Props) {
-  const [tab, setTab] = useState<Tab>('office');
   const [feedOpen, toggleFeed] = useFeedPanel();
+  const [agent, setAgent] = useState<AgentId>('milo');
+  const [focus, setFocus] = useState<Focus | null>(null);
   const topbar = useRef<HTMLElement>(null);
   const topbarH = useElementHeight(topbar);
+  const select = (f: Focus): void => {
+    setFocus(f);
+    if (f.agent) setAgent(f.agent);
+  };
   return (
-    <div className={`app tab-${tab}`} style={{ '--topbar-h': `${topbarH}px` } as CSSProperties}>
+    <div className="app" style={{ '--topbar-h': `${topbarH}px` } as CSSProperties}>
       <header className="topbar" ref={topbar}>
         <h1>
           Agent <span>HQ</span>
         </h1>
-        <nav className="tabs" role="tablist" aria-label="Sections">
-          {(['office', 'chat', 'files'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-              {t === 'office' ? 'Office' : t === 'chat' ? 'Chat' : 'Files'}
-            </button>
-          ))}
-        </nav>
         <div className="topbar-right">
           <ConnectionBadge />
           <button type="button" className="link" onClick={onLogout} title={`Signed in as ${user.username}`}>
@@ -150,11 +92,13 @@ export function Dashboard({ user, onLogout }: Props) {
           </button>
         </div>
       </header>
-      {/* Kept mounted (just hidden) so the scene and feed don't restart on every tab switch.
-          Landscape: office fills the main area, activity is a collapsible side panel.
-          Portrait: office full width, agent strip 2x2 under it, activity below (see styles.css). */}
-      <main className={`office-layout ${feedOpen ? 'feed-open' : 'feed-closed'}`} hidden={tab !== 'office'}>
-        <OfficeView />
+      {/* Landscape: office + chat in the main column, activity a collapsible side panel.
+          Portrait: office, then chat, then activity (see styles.css). */}
+      <main className={`office-layout ${feedOpen ? 'feed-open' : 'feed-closed'}`}>
+        <div className="main-col">
+          <OfficeView />
+          <ChatDock agent={agent} onAgent={setAgent} focus={focus} onClearFocus={() => setFocus(null)} />
+        </div>
         <aside className="feed-panel">
           <button
             type="button"
@@ -171,20 +115,10 @@ export function Dashboard({ user, onLogout }: Props) {
             </span>
           </button>
           <div className="feed-panel-body" id="activity-panel">
-            <ActivityFeed />
+            <ActivityFeed onSelect={select} selectedTaskId={focus?.taskId ?? null} />
           </div>
         </aside>
       </main>
-      {tab === 'chat' && (
-        <main className="single">
-          <ChatStub />
-        </main>
-      )}
-      {tab === 'files' && (
-        <main className="single">
-          <FilesStub />
-        </main>
-      )}
     </div>
   );
 }

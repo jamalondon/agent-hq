@@ -233,6 +233,59 @@ describe('files e2e', () => {
     assert.equal(noAgent.status, 400);
   });
 
+  it('v1.1: sends a chat message about a card with attached files; the reply keeps the topic', async () => {
+    const bridge = await openBridge(h);
+    await bridge.next((m) => m.type === 'welcome');
+    const json = { cookie, 'content-type': 'application/json' };
+    const up = await fetch(`${h.base}/api/hq/files`, { method: 'POST', headers: { cookie }, body: form('notes.txt', Buffer.from('hi'), { agent: 'rilo' }) });
+    const meta = (await up.json()) as FileMeta;
+
+    const topic = { taskId: 't_abc123', board: 'personal', title: 'Fix the deploy' };
+    const res = await fetch(`${h.base}/api/hq/chat/rilo/messages`, {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ text: '', topic, fileIds: [meta.id] }),
+    });
+    assert.equal(res.status, 201);
+    const sent = (await res.json()) as ChatMessage;
+    assert.deepEqual(sent.topic, topic);
+    assert.deepEqual(sent.attachments, [{ id: meta.id, name: 'notes.txt', size: 2 }]);
+
+    const deliver = await bridge.next<{ message: ChatMessage }>((m) => m.type === 'chat.deliver' && (m.message as ChatMessage).id === sent.id);
+    assert.deepEqual(deliver.message.topic, topic);
+    assert.equal(deliver.message.attachments[0]!.id, meta.id);
+    bridge.send({ type: 'chat.reply', agent: 'rilo', text: 'On it.', replyToId: sent.id });
+    await sleep(150);
+
+    // Other-topic and no-topic messages stay out of the focused history.
+    await fetch(`${h.base}/api/hq/chat/rilo/messages`, { method: 'POST', headers: json, body: JSON.stringify({ text: 'unrelated' }) });
+    const focused = (await (await fetch(`${h.base}/api/hq/chat/rilo/messages?taskId=t_abc123`, { headers: { cookie } })).json()) as { messages: ChatMessage[] };
+    assert.deepEqual(focused.messages.map((m) => [m.role, m.text, m.topic?.taskId]), [
+      ['owner', '', 't_abc123'],
+      ['agent', 'On it.', 't_abc123'],
+    ]);
+
+    // The activity feed sees which card the chat was about.
+    const ev = (await (await fetch(`${h.base}/api/hq/events?type=chat.message&limit=5`, { headers: { cookie } })).json()) as EventsResponse;
+    assert.ok(ev.events.some((e) => e.taskId === 't_abc123' && e.title === 'Fix the deploy'));
+
+    // kingdom-brands titles are dropped; empty text needs a file; unknown / outbound file ids are rejected.
+    const kb = (await (
+      await fetch(`${h.base}/api/hq/chat/rilo/messages`, {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ text: 'kb', topic: { taskId: 't_kb1', board: 'kingdom-brands', title: 'secret client' } }),
+      })
+    ).json()) as ChatMessage;
+    assert.equal(kb.topic?.title, null);
+    const post = (body: unknown) => fetch(`${h.base}/api/hq/chat/rilo/messages`, { method: 'POST', headers: json, body: JSON.stringify(body) });
+    assert.equal((await post({ text: '  ' })).status, 400);
+    assert.equal((await post({ text: 'x', fileIds: ['00000000-0000-4000-8000-000000000000'] })).status, 400);
+    assert.equal((await post({ text: 'x', fileIds: ['nope'] })).status, 400);
+    assert.equal((await post({ text: 'x', topic: { taskId: '' } })).status, 400);
+    await bridge.close();
+  });
+
   it('enforces auth, size cap and id validation', async () => {
     assert.equal((await fetch(`${h.base}/api/hq/files`, { method: 'POST', body: form('a.txt', Buffer.from('x')) })).status, 401);
     assert.equal((await fetch(`${h.base}/api/bridge/files/pending`)).status, 401);

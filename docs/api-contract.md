@@ -91,10 +91,15 @@ Rules the hub enforces: `board = kingdom-brands` events never store a title; tit
 | Route | Result |
 |---|---|
 | `GET /api/hq/chat` | `{ conversations: [{ agent, lastMessage }] }` (always 4) |
-| `GET /api/hq/chat/:agent/messages?before=<id>&limit=` | `{ messages (oldest first), hasMore }` |
-| `POST /api/hq/chat/:agent/messages` `{ text }` | `201 ChatMessage` (role `owner`) |
+| `GET /api/hq/chat/:agent/messages?before=<id>&limit=&taskId=` | `{ messages (oldest first), hasMore }`. `taskId` (v1.1): only messages about that card |
+| `POST /api/hq/chat/:agent/messages` `{ text, topic?, fileIds? }` | `201 ChatMessage` (role `owner`) |
 
-`ChatMessage = { id, agent, role: owner|agent, text, status, error, replyToId, createdAt }`
+`ChatMessage = { id, agent, role: owner|agent, text, status, error, replyToId, topic, attachments, createdAt }`
+
+v1.1 additions:
+- `topic = { taskId, board, title } | null`: the kanban card the message is about (Jamal clicked it in the activity feed). Agent replies inherit the topic of the owner message they answer. `kingdom-brands` titles are dropped (same rule as events). The `chat.message` event carries the topic's `board`/`taskId`/`title`.
+- `fileIds`: up to 10 ids of files Jamal uploaded first (`POST /api/hq/files`, direction `in`). Unknown or `out` ids → `400`. They come back as `attachments = [{ id, name, size }]`. `text` may be empty only when files are attached.
+- The bridge adds the card and the attached files' Inbox paths to the prompt header it gives the agent (it waits up to ~30 s for the inbox copy).
 
 Owner message lifecycle: `pending` (stored) → `sent` (pushed to bridge) → `delivered` (bridge acked) or `failed` (+ `error`). If the bridge is offline the message stays `pending` and is pushed when it reconnects. Status changes arrive as `chat.updated` on the WS. Agent replies arrive as `chat.message` with role `agent`. Text ≤ 8000 chars (owner), ≤ 32000 (agent).
 

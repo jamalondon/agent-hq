@@ -79,6 +79,18 @@ export class Bridge {
       timeoutMs: cfg.chatTimeoutMs,
       sessionPrefix: cfg.chatSessionPrefix,
       hqDir: cfg.hqDir,
+      // Chat and the file copy race (the upload lands just before the message): pull the inbox now
+      // and wait up to ~30 s for the attached file to be on disk before running the agent.
+      attachmentPath: async (id) => {
+        for (let i = 0; i < 30; i++) {
+          const p = deps.state.data.filesSaved[id];
+          if (p) return p;
+          await this.inbox.sync();
+          if (deps.state.data.filesSaved[id]) return deps.state.data.filesSaved[id];
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        return null;
+      },
     });
   }
 
