@@ -1,9 +1,10 @@
 /**
  * Pure viewport maths for the office camera (no Phaser import, so it is unit-testable).
  *
- * The canvas always fills its container (Phaser Scale.RESIZE). The camera zooms so the whole
- * map fits and centres it; whatever is left over beside/above/below the map is filled by
- * either a flat colour or repeated map edge tiles, per the map's `SurroundFill` (see `surroundPlan`).
+ * The canvas always fills its container (game.ts sizes it; Phaser Scale.NONE + ResizeObserver).
+ * The scene picks the landscape or portrait map with `orientationOf`, zooms so the whole map fits
+ * and centres it; whatever is left over beside/above/below the map is filled per the map's
+ * `SurroundFill` (see `surroundPlan`). Both 32x32 maps use a flat colour.
  */
 
 export interface Rect {
@@ -33,8 +34,17 @@ export function fitZoom(viewW: number, viewH: number, worldW: number, worldH: nu
   return Math.max(MIN_ZOOM, raw);
 }
 
+/** Which office map suits a canvas of this size (square counts as portrait). */
 export function orientationOf(width: number, height: number): Orientation {
   return width > height ? 'landscape' : 'portrait';
+}
+
+/**
+ * Scale for screen-sized UI (name tags, icons, bubbles) placed in the zoomed world, so it keeps
+ * the same on-screen size at every camera zoom.
+ */
+export function uiScaleFor(zoom: number): number {
+  return zoom > 0 && Number.isFinite(zoom) ? 1 / zoom : 1;
 }
 
 /** Default state of the landscape activity panel for a given screen width. */

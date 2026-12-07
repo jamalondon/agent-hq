@@ -1,37 +1,13 @@
 import { AGENT_IDS, type AgentId, type OfficeAgent } from '@agent-hq/shared';
-import type { SurroundFill } from './viewport';
-import officeData from '../../public/game/office/office.json';
+import type { Orientation, SurroundFill } from './viewport';
+import landscapeData from '../../public/game/office/office_landscape.json';
+import portraitData from '../../public/game/office/office_portrait.json';
 
 /**
- * Office floor plan in world pixels, matched to Hilo's final tile map (game/office/office_bg.png, 
- * 1024x1024 top-down).
+ * Office floor plans in world pixels. Two maps (landscape 30x17 tiles, portrait 17x30 tiles) are
+ * built from ONE 16x16 tile set by tools/art/sprites32/office.py; each map's JSON carries every
+ * gameplay point. All points are sprite foot positions (the sprite origin sits at the feet).
  */
-
-/** The map image and its grid. The scene sizes the world from the loaded image itself. */
-export interface OfficeMap {
-  /** File under public/game/office/. */
-  image: string;
-  /** Expected pixel size of `image` (world units). The scene trusts the real image if they differ. */
-  width: number;
-  height: number;
-  /** Tile edge in px; the strip of map repeated past the map edges is one tile wide. */
-  tileSize: number;
-  /** How the space around the map is filled when the screen's shape differs from the map's. */
-  fill: SurroundFill;
-}
-
-/**
- * Hilo's top-down tile map uses a flat background color to seamlessly fill wide screens.
- */
-export const OFFICE_MAP: OfficeMap = {
-  image: `office/${officeData.image}`,
-  width: officeData.width,
-  height: officeData.height,
-  tileSize: officeData.tileSize,
-  fill: { kind: 'color', color: '#b0c0c2' },
-};
-
-export const WORLD = { width: OFFICE_MAP.width, height: OFFICE_MAP.height } as const;
 
 export interface Point {
   x: number;
@@ -40,198 +16,210 @@ export interface Point {
 
 export type Facing = 'front' | 'back' | 'left' | 'right';
 
+/** The map image and its grid. */
+export interface OfficeMap {
+  /** Texture key, unique per orientation. */
+  key: string;
+  /** File under public/game/. */
+  image: string;
+  /** Pixel size of `image` (world units). */
+  width: number;
+  height: number;
+  /** Tile edge in px. */
+  tileSize: number;
+  /** How the space around the map is filled when the screen's shape differs from the map's. */
+  fill: SurroundFill;
+}
+
 export interface Desk {
   /** Where the agent's feet are when working at their desk. */
   seat: Point;
   /** Which way they face while seated. */
   facing: Facing;
-  /** Open-floor point in front of the desk; every walk to/from this desk passes through it. */
+  /** Open-floor point next to the desk; every walk to/from this desk passes through it. */
   aisle: Point;
-  /** Single default visitor slot for tests/scenes */
+  /** Single default visitor slot. */
   visitor: Point;
-  /** Walkable slots for visitors */
+  /** Walkable slots for visitors. */
   visitorSlots: Point[];
   /**
-   * Part of the map redrawn ABOVE a seated agent so the desk hides their legs (x, y, w, h).
-   * Null when the agent sits in front of the desk.
+   * Part of the map redrawn ABOVE a seated agent so the desk front hides their legs (x, y, w, h).
+   * Null when nothing needs to cover the agent.
    */
   cover: [number, number, number, number] | null;
 }
 
-export const WALKABLE: number[][] = officeData.walkable;
-
-const TILE_SIZE = officeData.tileSize;
-
-function getCR(p: Point) {
-  return { c: Math.floor(p.x / TILE_SIZE), r: Math.floor(p.y / TILE_SIZE) };
+export interface OfficeLayout {
+  orientation: Orientation;
+  map: OfficeMap;
+  world: { width: number; height: number };
+  desks: Record<AgentId, Desk>;
+  meeting: { center: Point; seats: Record<AgentId, Point> };
+  /** Where a reviewer stands at Rilo's desk. */
+  review: Point;
+  /** Open floor spots for idle strolls (a pure UI effect; the hub never invents motion). */
+  wander: Point[];
+  /** walkable[row][col] = 1 when an agent may stand on that tile. */
+  walkable: number[][];
 }
 
-function findWalkableNeighbors(c: number, r: number, count: number): Point[] {
-  const pts: Point[] = [];
-  // BFS to find closest walkable tiles
-  const queue = [{c, r}];
-  const visited = new Set<string>();
-  visited.add(`${c},${r}`);
-  
-  while (queue.length > 0 && pts.length < count) {
-    const curr = queue.shift()!;
-    if (WALKABLE[curr.r] && WALKABLE[curr.r]![curr.c] === 1) {
-      pts.push({ x: curr.c * TILE_SIZE + 16, y: curr.r * TILE_SIZE + 16 });
-    }
-    const dr = [-1, 1, 0, 0];
-    const dc = [0, 0, -1, 1];
-    for (let i = 0; i < 4; i++) {
-      const nr = curr.r + dr[i]!;
-      const nc = curr.c + dc[i]!;
-      if (nr >= 0 && nr < WALKABLE.length && nc >= 0 && nc < WALKABLE[0]!.length) {
-        const key = `${nc},${nr}`;
-        if (!visited.has(key)) {
-          visited.add(key);
-          queue.push({ c: nc, r: nr });
-        }
-      }
-    }
-  }
-  return pts;
+/** Shape of public/game/office/office_<orientation>.json (only the fields the game reads). */
+interface OfficeJson {
+  image: string;
+  tileSize: number;
+  width: number;
+  height: number;
+  fill: string;
+  desks: Record<string, { seat: Point; facing: string; aisle: Point; visitorSlots: Point[]; cover: number[] | null }>;
+  meeting: { center: Point; seats: Record<string, Point> };
+  review: Point;
+  wander: Point[];
+  walkable: number[][];
 }
 
-function mapFacing(f: string): Facing {
-  if (f === 'up') return 'back';
-  if (f === 'down') return 'front';
-  if (f === 'left') return 'left';
-  if (f === 'right') return 'right';
+function asFacing(f: string): Facing {
+  if (f === 'back' || f === 'up') return 'back';
+  if (f === 'left' || f === 'right') return f;
   return 'front';
 }
 
-export const DESKS: Record<AgentId, Desk> = (() => {
-  const desks: Partial<Record<AgentId, Desk>> = {};
-  for (const [id, d] of Object.entries(officeData.desks)) {
-    const seat = { x: d.x, y: d.y };
-    const facing = mapFacing(d.facing);
-    
-    // Aisle is the nearest walkable tile in the direction they are facing
-    let dx = 0, dy = 0;
-    if (d.facing === 'up') dy = -32;
-    else if (d.facing === 'down') dy = 32;
-    else if (d.facing === 'left') dx = -32;
-    else if (d.facing === 'right') dx = 32;
-    
-    let aisle = { x: d.x + dx, y: d.y + dy };
-    const ac = Math.floor(aisle.x / TILE_SIZE);
-    const ar = Math.floor(aisle.y / TILE_SIZE);
-    if (ar < 0 || ar >= WALKABLE.length || ac < 0 || ac >= WALKABLE[0]!.length || WALKABLE[ar]![ac] !== 1) {
-      // Find nearest walkable
-      const n = findWalkableNeighbors(Math.floor(d.x / TILE_SIZE), Math.floor(d.y / TILE_SIZE), 1);
-      if (n.length > 0) aisle = n[0]!;
-    }
-
-    const visitorSlots = findWalkableNeighbors(Math.floor(aisle.x / TILE_SIZE), Math.floor(aisle.y / TILE_SIZE), 4);
-    
-    // Cover
-    let cover: [number, number, number, number] | null = null;
-    if (facing === 'back' || facing === 'left') {
-       cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
-    } else if (id === 'rilo') {
-       cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
-    }
-    
-    desks[id as AgentId] = { seat, facing, aisle, visitor: visitorSlots[0]!, visitorSlots, cover };
+function buildLayout(orientation: Orientation, d: OfficeJson): OfficeLayout {
+  const desks = {} as Record<AgentId, Desk>;
+  const seats = {} as Record<AgentId, Point>;
+  for (const id of AGENT_IDS) {
+    const desk = d.desks[id];
+    const seat = d.meeting.seats[id];
+    if (!desk || !seat) throw new Error(`office_${orientation}.json is missing ${id}`);
+    const cover = desk.cover && desk.cover.length === 4 ? (desk.cover as [number, number, number, number]) : null;
+    desks[id] = {
+      seat: desk.seat,
+      facing: asFacing(desk.facing),
+      aisle: desk.aisle,
+      visitor: desk.visitorSlots[0] ?? desk.aisle,
+      visitorSlots: desk.visitorSlots,
+      cover,
+    };
+    seats[id] = seat;
   }
-  return desks as Record<AgentId, Desk>;
-})();
-
-export const MEETING: { center: Point; seats: Record<AgentId, Point> } = {
-  center: { x: officeData.meeting.x, y: officeData.meeting.y },
-  seats: {} as any
-};
-// Map slots: n: milo, e: shilo, s: rilo, w: hilo
-const meetingMap: Record<string, AgentId> = { n: 'milo', e: 'shilo', s: 'rilo', w: 'hilo' };
-for (const slot of officeData.meeting.slots) {
-  MEETING.seats[meetingMap[slot.id]!] = { x: slot.x, y: slot.y };
+  return {
+    orientation,
+    map: {
+      key: `office-${orientation}`,
+      image: `office/${d.image}`,
+      width: d.width,
+      height: d.height,
+      tileSize: d.tileSize,
+      fill: { kind: 'color', color: d.fill },
+    },
+    world: { width: d.width, height: d.height },
+    desks,
+    meeting: { center: d.meeting.center, seats },
+    review: d.review,
+    wander: d.wander,
+    walkable: d.walkable,
+  };
 }
 
-/** Open floor spots for idle strolls (a pure UI effect; the hub never invents motion). */
-export const WANDER_POINTS: Point[] = [
-  { x: 624, y: 368 },
-  { x: 912, y: 112 },
-  { x: 304, y: 656 },
-  { x: 112, y: 624 },
-  { x: 144, y: 592 },
-  { x: 528, y: 432 },
-  { x: 304, y: 368 },
-  { x: 592, y: 304 },
-  { x: 688, y: 880 },
-  { x: 880, y: 144 },
-  { x: 816, y: 144 },
-  { x: 496, y: 336 },
-  { x: 1008, y: 560 },
-  { x: 752, y: 592 },
-  { x: 304, y: 1008 },
-];
+export const LAYOUTS: Record<Orientation, OfficeLayout> = {
+  landscape: buildLayout('landscape', landscapeData as OfficeJson),
+  portrait: buildLayout('portrait', portraitData as OfficeJson),
+};
+
+/** The map that suits a container of this size. */
+export function layoutFor(orientation: Orientation): OfficeLayout {
+  return LAYOUTS[orientation];
+}
+
+/** Both maps share one surround colour, so the canvas background never changes between them. */
+export const OFFICE_FILL: SurroundFill = LAYOUTS.landscape.map.fill;
 
 /** Where an agent should be for its office snapshot entry. */
-export function targetFor(a: Pick<OfficeAgent, 'agent' | 'at' | 'withAgent'>): { point: Point; facing: Facing; key: string } {
+export function targetFor(
+  layout: OfficeLayout,
+  a: Pick<OfficeAgent, 'agent' | 'at' | 'withAgent'>,
+): { point: Point; facing: Facing; key: string } {
   if (a.at === 'meeting') {
-    const p = MEETING.seats[a.agent];
-    return { point: p, facing: p.x < MEETING.center.x ? 'right' : 'left', key: 'meeting' };
+    const p = layout.meeting.seats[a.agent];
+    const c = layout.meeting.center;
+    const facing: Facing = Math.abs(p.x - c.x) >= Math.abs(p.y - c.y) ? (p.x < c.x ? 'right' : 'left') : p.y < c.y ? 'front' : 'back';
+    return { point: p, facing, key: 'meeting' };
   }
   if (a.at === 'other-agent' && a.withAgent && a.withAgent !== a.agent) {
-    const host = DESKS[a.withAgent];
-    const slotIdx = AGENT_IDS.indexOf(a.agent);
-    const point = host.visitorSlots[slotIdx % host.visitorSlots.length]!;
-    return { point, facing: host.seat.x > point.x ? 'right' : 'left', key: `visit:${a.withAgent}` };
+    const host = layout.desks[a.withAgent];
+    // Visitors to Rilo use the review spot first (code review happens there).
+    const slots =
+      a.withAgent === 'rilo'
+        ? [layout.review, ...host.visitorSlots.filter((p) => p.x !== layout.review.x || p.y !== layout.review.y)]
+        : host.visitorSlots;
+    const others = AGENT_IDS.filter((id) => id !== a.withAgent);
+    const point = slots[others.indexOf(a.agent) % slots.length]!;
+    const facing: Facing = Math.abs(host.seat.x - point.x) > Math.abs(host.seat.y - point.y) ? (host.seat.x > point.x ? 'right' : 'left') : host.seat.y < point.y ? 'back' : 'front';
+    return { point, facing, key: `visit:${a.withAgent}` };
   }
-  const desk = DESKS[a.agent];
+  const desk = layout.desks[a.agent];
   return { point: desk.seat, facing: desk.facing, key: 'desk' };
 }
 
-const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
+/** Walks shorter than this go straight to the target (about 1.25 tiles). */
+export function directWalkDistance(layout: OfficeLayout): number {
+  return layout.map.tileSize * 1.25;
+}
 
-export function planPath(from: Point, to: Point): Point[] {
-  if (dist(from, to) < 40) return [to];
-  const start = getCR(from);
-  const end = getCR(to);
-  
+/** Tile under a world point. */
+export function tileOf(layout: OfficeLayout, p: Point): { c: number; r: number } {
+  const t = layout.map.tileSize;
+  return { c: Math.floor(p.x / t), r: Math.floor(p.y / t) };
+}
+
+export function isWalkable(layout: OfficeLayout, p: Point): boolean {
+  const { c, r } = tileOf(layout, p);
+  return layout.walkable[r]?.[c] === 1;
+}
+
+/**
+ * Tile-centre waypoints from `from` to `to` over walkable tiles (8-way BFS, no corner cutting),
+ * ending exactly at `to`. Falls back to a straight line if no route exists.
+ */
+export function planPath(layout: OfficeLayout, from: Point, to: Point): Point[] {
+  if (Math.hypot(from.x - to.x, from.y - to.y) < directWalkDistance(layout)) return [to];
+  const grid = layout.walkable;
+  const t = layout.map.tileSize;
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  const start = tileOf(layout, from);
+  const end = tileOf(layout, to);
   if (start.c === end.c && start.r === end.r) return [to];
-  
-  const queue = [{ c: start.c, r: start.r, path: [] as Point[] }];
-  const visited = new Set<string>();
-  visited.add(`${start.c},${start.r}`);
-  
+  const open = (c: number, r: number): boolean => r >= 0 && r < rows && c >= 0 && c < cols && grid[r]![c] === 1;
+
+  const prev = new Map<number, number>();
+  const idx = (c: number, r: number): number => r * cols + c;
+  const startIdx = idx(start.c, start.r);
+  const endIdx = idx(end.c, end.r);
+  prev.set(startIdx, -1);
+  const queue = [startIdx];
   const dr = [-1, 1, 0, 0, -1, -1, 1, 1];
   const dc = [0, 0, -1, 1, -1, 1, -1, 1];
-  
-  // Just a failsafe
-  let maxIters = 4000; // Increased
-  
-  while (queue.length > 0 && maxIters-- > 0) {
-    const curr = queue.shift()!;
-    if (curr.c === end.c && curr.r === end.r) {
-      return [...curr.path, to];
-    }
-    
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head]!;
+    if (cur === endIdx) break;
+    const r = Math.floor(cur / cols);
+    const c = cur % cols;
     for (let i = 0; i < 8; i++) {
-      const nr = curr.r + dr[i]!;
-      const nc = curr.c + dc[i]!;
-      if (nr >= 0 && nr < WALKABLE.length && nc >= 0 && nc < WALKABLE[0]!.length && WALKABLE[nr]![nc] === 1) {
-        // Prevent corner cutting for diagonals
-        if (i >= 4) {
-          if (WALKABLE[curr.r]![nc] === 0 || WALKABLE[nr]![curr.c] === 0) {
-            continue;
-          }
-        }
-
-        const key = `${nc},${nr}`;
-        if (!visited.has(key)) {
-          visited.add(key);
-          const nextP = { x: nc * TILE_SIZE + 16, y: nr * TILE_SIZE + 16 };
-          queue.push({ c: nc, r: nr, path: [...curr.path, nextP] });
-        }
-      }
+      const nr = r + dr[i]!;
+      const nc = c + dc[i]!;
+      if (!open(nc, nr)) continue;
+      if (i >= 4 && (!open(nc, r) || !open(c, nr))) continue; // no corner cutting
+      const n = idx(nc, nr);
+      if (prev.has(n)) continue;
+      prev.set(n, cur);
+      queue.push(n);
     }
   }
-  // Fallback
-  return [to];
+  if (!prev.has(endIdx)) return [to];
+  const tiles: number[] = [];
+  for (let at = prev.get(endIdx)!; at !== -1 && at !== startIdx; at = prev.get(at)!) tiles.push(at);
+  tiles.reverse();
+  return [...tiles.map((n) => ({ x: (n % cols) * t + t / 2, y: Math.floor(n / cols) * t + t / 2 })), to];
 }
 
 /** Sprite frame for a walking step in direction (dx, dy). */

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { AgentId, InteractionKind } from '@agent-hq/shared';
 import type { OfficeModel } from '../live/officeModel';
 import { OfficeScene } from './OfficeScene';
-import { OFFICE_MAP } from './layout';
+import { OFFICE_FILL } from './layout';
 
 export interface OfficeController {
   setModel(model: OfficeModel): void;
@@ -23,7 +23,7 @@ export function createOfficeGame(parent: HTMLElement, initial: OfficeModel, opts
     width: Math.max(1, parent.clientWidth),
     height: Math.max(1, parent.clientHeight),
     // Same colour as a flat map surround, so the first frame before the scene fits doesn't flash dark.
-    backgroundColor: OFFICE_MAP.fill.kind === 'color' ? OFFICE_MAP.fill.color : '#11151c',
+    backgroundColor: OFFICE_FILL.kind === 'color' ? OFFICE_FILL.color : '#11151c',
     pixelArt: true,
     banner: false,
     // We size the canvas ourselves (below) instead of Scale.RESIZE: Phaser's poll happily shrinks the

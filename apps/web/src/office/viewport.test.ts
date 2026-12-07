@@ -1,6 +1,46 @@
 import { describe, expect, it } from 'vitest';
-import { feedOpenByDefault, fitZoom, orientationOf, surroundBands, surroundPlan, visibleWorld } from './viewport';
-import { OFFICE_MAP } from './layout';
+import { feedOpenByDefault, fitZoom, orientationOf, surroundBands, surroundPlan, uiScaleFor, visibleWorld } from './viewport';
+import { LAYOUTS } from './layout';
+
+describe('office map per orientation', () => {
+  it('a landscape canvas gets the landscape map, portrait/square gets portrait', () => {
+    expect(LAYOUTS[orientationOf(1600, 600)].world).toEqual({ width: 480, height: 272 });
+    expect(LAYOUTS[orientationOf(430, 500)].world).toEqual({ width: 272, height: 480 });
+    expect(LAYOUTS[orientationOf(500, 500)].orientation).toBe('portrait');
+  });
+
+  it('the matching map fills more of the canvas than the other one', () => {
+    const cases: [number, number][] = [
+      [1200, 640],
+      [1600, 700],
+      [430, 520],
+      [390, 600],
+    ];
+    for (const [w, h] of cases) {
+      const o = orientationOf(w, h);
+      const other = o === 'landscape' ? 'portrait' : 'landscape';
+      const area = (k: 'landscape' | 'portrait'): number => {
+        const z = fitZoom(w, h, LAYOUTS[k].world.width, LAYOUTS[k].world.height);
+        return LAYOUTS[k].world.width * LAYOUTS[k].world.height * z * z;
+      };
+      expect(area(o)).toBeGreaterThan(area(other));
+    }
+  });
+
+  it('pixel-art zoom snaps to half steps for the 480x272 map', () => {
+    expect(fitZoom(1600, 700, 480, 272)).toBe(2.5);
+    expect(fitZoom(430, 520, 272, 480)).toBe(1);
+  });
+});
+
+describe('uiScaleFor', () => {
+  it('cancels the camera zoom so tags keep their screen size', () => {
+    expect(uiScaleFor(2)).toBe(0.5);
+    expect(uiScaleFor(0.5)).toBe(2);
+    expect(uiScaleFor(0)).toBe(1);
+    expect(uiScaleFor(Number.NaN)).toBe(1);
+  });
+});
 
 describe('fitZoom', () => {
   it('fits the whole map by its tighter side', () => {
@@ -91,10 +131,12 @@ describe('surroundPlan', () => {
     expect(plan.bands.length).toBeGreaterThan(0);
   });
 
-  it('the tile map uses a flat color fill', () => {
-    expect(OFFICE_MAP.fill.kind).toBe('color');
-    if (OFFICE_MAP.fill.kind === 'color') {
-      expect(OFFICE_MAP.fill.color).toBe('#b0c0c2');
+  it('both office maps use a flat colour fill (no edge bands)', () => {
+    for (const l of Object.values(LAYOUTS)) {
+      const plan = surroundPlan(l.map.fill, visibleWorld(1600, 600, l.world.width, l.world.height, 1), l.world.width, l.world.height, l.map.tileSize);
+      expect(l.map.fill.kind).toBe('color');
+      expect(plan.bands).toEqual([]);
+      expect(plan.background).toMatch(/^#[0-9a-f]{6}$/i);
     }
   });
 });
