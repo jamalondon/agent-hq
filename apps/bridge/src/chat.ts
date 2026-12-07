@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import type { AgentId, ChatMessage } from '@agent-hq/shared';
+import type { AgentId, ChatMessage, ChatTopic } from '@agent-hq/shared';
 import { CHAT_LIMITS } from '@agent-hq/shared';
 import { AGENT_PROFILES } from './config.js';
 import { errMsg, log } from './state.js';
@@ -149,14 +149,43 @@ export interface ChatRunnerDeps {
   timeoutMs: number;
   sessionPrefix: string;
   hqDir: string;
+  /** Resolve attachment ids to local paths (waits briefly for the inbox copy). */
+  attachmentPath?: AttachmentLookup;
 }
 
-/** One-line context so the agent knows where the message came from and where files go. Text after it is Jamal's, verbatim. */
-export function framePrompt(agent: AgentId, text: string, hqDir: string): string {
-  return (
+/** Where an attached file ended up on the Dell (null = not copied yet / failed). */
+export type AttachmentLookup = (fileId: string) => Promise<string | null>;
+
+/**
+ * Context header so the agent knows where the message came from, which card it is about and where
+ * files are. Everything after the header is Jamal's text, verbatim.
+ */
+export function framePrompt(
+  agent: AgentId,
+  text: string,
+  hqDir: string,
+  extra: { topic?: ChatTopic | null; files?: { name: string; path: string | null }[] } = {},
+): string {
+  const lines = [
     `[Agent HQ dashboard: message from Jamal. Files he shares land in ${hqDir}/Inbox/; ` +
-    `to send him a file, save it in ${hqDir}/Outbox/${agent}/.]\n\n${text}`
-  );
+      `to send him a file, save it in ${hqDir}/Outbox/${agent}/.]`,
+  ];
+  const t = extra.topic;
+  if (t) {
+    const title = t.title ? ` "${oneLine(t.title)}"` : '';
+    lines.push(
+      `[About kanban card ${t.taskId}${t.board ? ` on board ${t.board}` : ''}${title}. ` +
+        `He opened it from the activity feed; check the card (hermes kanban show ${t.taskId}${t.board ? ` --board ${t.board}` : ''}) and help him resolve it.]`,
+    );
+  }
+  for (const f of extra.files ?? []) {
+    lines.push(f.path ? `[Attached file: ${f.path}]` : `[Attached file "${oneLine(f.name)}" is still being copied to ${hqDir}/Inbox/.]`);
+  }
+  return `${lines.join('\n')}\n\n${text}`;
+}
+
+function oneLine(s: string): string {
+  return s.replace(/[\r\n[\]]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 /**
@@ -214,11 +243,15 @@ export class ChatRunner {
     log.info(`chat ${m.id} -> ${m.agent}`);
     let r: HermesRunResult;
     try {
+      const attachments = m.attachments ?? [];
+      const files = await Promise.all(
+        attachments.map(async (a) => ({ name: a.name, path: this.d.attachmentPath ? await this.d.attachmentPath(a.id).catch(() => null) : null })),
+      );
       r = await this.d.run({
         hermesBin: this.d.hermesBin,
         profile: AGENT_PROFILES[m.agent],
         sessionName: `${this.d.sessionPrefix}-${m.agent}`,
-        prompt: framePrompt(m.agent, m.text, this.d.hqDir),
+        prompt: framePrompt(m.agent, m.text, this.d.hqDir, { topic: m.topic ?? null, files }),
         timeoutMs: this.d.timeoutMs,
         cwd: this.d.cwd,
       });

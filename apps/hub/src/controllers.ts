@@ -18,6 +18,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import {
   AGENT_IDS,
+  BOARDS,
   CHAT_LIMITS,
   FILE_LIMITS,
   type AgentsResponse,
@@ -84,8 +85,20 @@ export class HqController {
 const historyQuery = z.object({
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.historyMaxLimit).default(CHAT_LIMITS.historyDefaultLimit),
+  taskId: z.string().trim().min(1).max(100).optional(),
 });
-const sendSchema = z.object({ text: z.string().trim().min(1).max(CHAT_LIMITS.ownerTextMaxChars) });
+const topicSchema = z.object({
+  taskId: z.string().trim().min(1).max(100),
+  board: z.enum(BOARDS).nullish().transform((v) => v ?? null),
+  title: z.string().trim().max(CHAT_LIMITS.topicTitleMaxChars).nullish().transform((v) => v || null),
+})
+  // Same rule as events: kingdom-brands card titles never get stored on the hub.
+  .transform((t) => (t.board === 'kingdom-brands' ? { ...t, title: null } : t));
+const sendSchema = z.object({
+  text: z.string().trim().max(CHAT_LIMITS.ownerTextMaxChars),
+  topic: topicSchema.nullish().transform((v) => v ?? null),
+  fileIds: z.array(z.uuid()).max(CHAT_LIMITS.maxAttachments).optional().default([]),
+});
 
 @Controller('api/hq/chat')
 @UseGuards(OwnerGuard)
@@ -101,14 +114,14 @@ export class ChatController {
   history(@Param('agent') agent: string, @Query() query: unknown): Promise<ChatHistoryResponse> {
     const a = parseBody(agentParam, agent);
     const q = parseBody(historyQuery, query);
-    return this.chat.history(a, q.before, q.limit);
+    return this.chat.history(a, q.before, q.limit, q.taskId);
   }
 
   @Post(':agent/messages')
   send(@Param('agent') agent: string, @Body() body: unknown): Promise<ChatMessage> {
     const a = parseBody(agentParam, agent);
-    const { text } = parseBody(sendSchema, body);
-    return this.chat.sendFromOwner(a, text);
+    const { text, topic, fileIds } = parseBody(sendSchema, body);
+    return this.chat.sendFromOwner(a, text, { topic, fileIds });
   }
 }
 

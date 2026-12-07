@@ -3,6 +3,7 @@ import { AGENT_IDS, AGENT_NAMES, EVENT_TYPES, isAgentId, type AgentId, type Even
 import { AGENT_THEME } from '../agents';
 import { getEvents } from '../api';
 import { ALERT_TYPES, describeEvent, isAlert, OFFICE_MOTION_TYPES, TYPE_LABELS } from '../live/eventText';
+import { focusFromEvent, type Focus } from '../live/focus';
 import { useLive } from '../live/useHq';
 
 type TypeFilter = 'activity' | 'alerts' | 'all' | EventType;
@@ -32,8 +33,15 @@ function timeLabel(iso: string): string {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+interface Props {
+  /** v1.1: clicking a card item focuses the chat on that card. */
+  onSelect?: (f: Focus) => void;
+  /** Task id currently focused (highlighted). */
+  selectedTaskId?: string | null;
+}
+
 /** Live activity timeline (owner only): REST history + live WS events, filters, alert highlight. */
-export function ActivityFeed() {
+export function ActivityFeed({ onSelect, selectedTaskId = null }: Props = {}) {
   const live = useLive();
   const [agent, setAgent] = useState<AgentFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('activity');
@@ -131,8 +139,12 @@ export function ActivityFeed() {
       <ol className="feed-list">
         {events.map((e) => {
           const color = e.agent ? AGENT_THEME[e.agent].accent : '#cfd6e0';
-          return (
-            <li key={e.id} className={isAlert(e) ? `feed-item alert ${e.type}` : 'feed-item'} data-type={e.type}>
+          const focus = onSelect ? focusFromEvent(e) : null;
+          const cls = ['feed-item', isAlert(e) ? `alert ${e.type}` : '', focus ? 'clickable' : '', focus && e.taskId === selectedTaskId ? 'selected' : '']
+            .filter(Boolean)
+            .join(' ');
+          const body = (
+            <>
               <span className="feed-dot" style={{ background: color }} aria-hidden />
               <div className="feed-body">
                 <div className="feed-line">
@@ -146,6 +158,23 @@ export function ActivityFeed() {
                   {e.taskId && <span> · {e.taskId}</span>}
                 </div>
               </div>
+            </>
+          );
+          return (
+            <li key={e.id} className={cls} data-type={e.type}>
+              {focus ? (
+                <button
+                  type="button"
+                  className="feed-item-btn"
+                  aria-pressed={e.taskId === selectedTaskId}
+                  title={isAlert(e) ? 'Open this in chat and sort it out' : 'Chat about this card'}
+                  onClick={() => onSelect!(focus)}
+                >
+                  {body}
+                </button>
+              ) : (
+                body
+              )}
             </li>
           );
         })}

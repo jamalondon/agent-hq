@@ -11,7 +11,7 @@ import { StateStore } from '../src/state.js';
 import { FakeBoardDb, fakeHermes, MockHub, testConfig, tmp, waitFor } from './helpers.js';
 
 function ownerMsg(id: number, agent: ChatMessage['agent'], text: string): ChatMessage {
-  return { id, agent, role: 'owner', text, status: 'pending', error: null, replyToId: null, createdAt: new Date().toISOString() };
+  return { id, agent, role: 'owner', text, status: 'pending', error: null, replyToId: null, topic: null, attachments: [], createdAt: new Date().toISOString() };
 }
 
 describe('bridge against a mock hub', () => {

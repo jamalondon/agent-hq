@@ -72,3 +72,10 @@ export const TYPE_LABELS: Record<EventType, string> = {
   'agent.state': 'Office move',
   'agent.interaction': 'Office interaction',
 };
+
+/** Short label for the focus bar. */
+export function describeEventType(t: EventType): string {
+  if (t === 'blocked') return 'Blocked';
+  if (t === 'needs_approval') return 'Needs approval';
+  return TYPE_LABELS[t];
+}

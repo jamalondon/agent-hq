@@ -1,5 +1,5 @@
 import type { AgentId, AgentStatus } from './agents.js';
-import type { ChatMessage, ConversationSummary } from './chat.js';
+import type { ChatMessage, ChatTopic, ConversationSummary } from './chat.js';
 import type { Board, EventType, HqEvent } from './events.js';
 import type { FileDirection, FileMeta } from './files.js';
 
@@ -70,15 +70,18 @@ export interface EventsResponse {
 export interface ConversationsResponse {
   conversations: ConversationSummary[];
 }
-/** GET /api/hq/chat/:agent/messages?before=&limit= */
+/** GET /api/hq/chat/:agent/messages?before=&limit=&taskId= (taskId: only messages about that card) */
 export interface ChatHistoryResponse {
   /** Oldest first (ready to render). */
   messages: ChatMessage[];
   hasMore: boolean;
 }
-/** POST /api/hq/chat/:agent/messages -> 201 ChatMessage */
+/** POST /api/hq/chat/:agent/messages -> 201 ChatMessage. `text` may be empty only when files are attached. */
 export interface SendChatRequest {
   text: string;
+  topic?: ChatTopic | null;
+  /** Ids of files Jamal uploaded (direction `in`) to attach. */
+  fileIds?: string[];
 }
 
 /** GET /api/hq/files?direction=&agent=&before=&limit= */

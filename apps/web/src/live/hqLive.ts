@@ -12,6 +12,7 @@ export interface LiveEvent {
 
 type Listener = () => void;
 type EventListener = (e: LiveEvent) => void;
+type MessageListener = (m: OwnerServerMessage) => void;
 
 export interface HqLiveOptions {
   /** Build the socket (tests inject a fake). */
@@ -54,6 +55,7 @@ export class HqLive {
   private conn: ConnectionState = 'connecting';
   private listeners = new Set<Listener>();
   private eventListeners = new Set<EventListener>();
+  private messageListeners = new Set<MessageListener>();
   private attempts = 0;
   private everOpened = false;
   private lastEventId: number | null = null;
@@ -79,6 +81,12 @@ export class HqLive {
   onEvent(fn: EventListener): () => void {
     this.eventListeners.add(fn);
     return () => this.eventListeners.delete(fn);
+  }
+
+  /** Every raw server message (chat.*, file.*); the chat dock uses this. */
+  onMessage(fn: MessageListener): () => void {
+    this.messageListeners.add(fn);
+    return () => this.messageListeners.delete(fn);
   }
 
   /** The feed tells us the newest id it loaded over REST, so a reconnect can catch up from there. */
@@ -195,5 +203,6 @@ export class HqLive {
       this.emit();
     }
     if (msg.type === 'event') this.deliverEvent(msg.event, true);
+    for (const fn of this.messageListeners) fn(msg);
   }
 }

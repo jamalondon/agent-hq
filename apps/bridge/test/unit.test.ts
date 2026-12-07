@@ -189,6 +189,22 @@ describe('chat helpers', () => {
     assert.ok(p.endsWith("\n\nit's $(rm -rf /) `x`"));
     assert.ok(p.includes('/home/milo/HQ/Outbox/rilo/'));
   });
+
+  it('frame names the focused card and attached file paths (v1.1)', () => {
+    const p = framePrompt('rilo', 'can you fix it?', '/home/milo/HQ', {
+      topic: { taskId: 't_abc', board: 'personal', title: 'Deploy ]\n[ fails' },
+      files: [
+        { name: 'log.txt', path: '/home/milo/HQ/Inbox/2026-12-07/log.txt' },
+        { name: 'big.zip', path: null },
+      ],
+    });
+    assert.ok(p.includes('card t_abc on board personal "Deploy fails"'));
+    assert.ok(p.includes('hermes kanban show t_abc --board personal'));
+    assert.ok(p.includes('[Attached file: /home/milo/HQ/Inbox/2026-12-07/log.txt]'));
+    assert.ok(p.includes('"big.zip" is still being copied'));
+    assert.ok(p.endsWith('\n\ncan you fix it?'));
+    assert.equal(framePrompt('milo', 'hi', '/h').split('\n').length, 3);
+  });
 });
 
 describe('config', () => {

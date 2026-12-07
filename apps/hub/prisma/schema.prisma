@@ -98,9 +98,16 @@ model ChatMessage {
   status       ChatStatus
   error        String?
   replyToId    Int?
+  /// v1.1: kanban card this message is about (see ChatTopic).
+  topicTaskId  String?
+  topicBoard   String?
+  topicTitle   String?
+  /// v1.1: [{ id, name, size }] of attached SharedFiles (direction in).
+  attachments  Json         @default("[]")
   createdAt    DateTime     @default(now())
 
   @@index([agent, id])
+  @@index([agent, topicTaskId, id])
   @@index([status, id])
 }
 

@@ -1,16 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { AGENT_IDS, AGENT_NAMES, INTERACTION_KINDS, isAgentId, type InteractionKind, type OfficeAgent } from '@agent-hq/shared';
-import { AGENT_THEME } from '../agents';
+import { INTERACTION_KINDS, isAgentId, type InteractionKind } from '@agent-hq/shared';
 import type { OfficeController } from '../office/game';
 import { useLive, useOfficeModel } from '../live/useHq';
 
-function stateText(a: OfficeAgent): string {
-  if (a.presence === 'offline') return 'offline';
-  const where = a.at === 'meeting' ? ' at the table' : a.at === 'other-agent' && a.withAgent ? ` at ${AGENT_NAMES[a.withAgent]}'s desk` : '';
-  return `${a.state}${where}`;
-}
-
-/** The live pixel office (Phaser, lazy-loaded) plus a compact who's-doing-what strip. */
+/** The live pixel office (Phaser, lazy-loaded). Agents' name tags and bubbles live in the scene. */
 export function OfficeView() {
   const live = useLive();
   const model = useOfficeModel();
@@ -53,24 +46,10 @@ export function OfficeView() {
   return (
     <section className="office" aria-label="Office">
       <div className="office-canvas" data-testid="office-canvas">
-        {/* Phaser sizes its canvas to this inner stage (Scale.RESIZE), so the frame's border never counts. */}
+        {/* Phaser sizes its canvas to this inner stage (see office/game.ts), so the frame's border never counts. */}
         <div className="office-stage" ref={host} />
         {failed && <p className="error">The office scene failed to load. Refresh to try again.</p>}
       </div>
-      <ul className="agent-strip">
-        {AGENT_IDS.map((id) => {
-          const a = model.agents[id];
-          const s = model.status[id];
-          return (
-            <li key={id} style={{ borderColor: AGENT_THEME[id].accent }} className={a.state === 'blocked' ? 'blocked' : undefined}>
-              <span className={`presence ${a.presence}`} title={a.presence} aria-label={a.presence} />
-              <strong style={{ color: AGENT_THEME[id].accent }}>{AGENT_NAMES[id]}</strong>
-              <span className="state">{stateText(a)}</span>
-              {s?.detail && <span className="detail">{s.detail}</span>}
-            </li>
-          );
-        })}
-      </ul>
     </section>
   );
 }
