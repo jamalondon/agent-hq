@@ -9,7 +9,6 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "art:placeholders": "node scripts/prepare-placeholder-art.mjs",
     "fake-bridge": "node scripts/fake-bridge.mjs"
   },
   "dependencies": {
