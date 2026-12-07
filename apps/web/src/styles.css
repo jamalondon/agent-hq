@@ -1,0 +1,602 @@
+:root {
+  --bg: #11151c;
+  --panel: #19202a;
+  --panel-2: #212a36;
+  --line: #2c3746;
+  --text: #e6ebf2;
+  --muted: #8d99aa;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --gold: #e9b949;
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  -webkit-text-size-adjust: 100%;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.muted {
+  color: var(--muted);
+}
+.error {
+  color: var(--bad);
+}
+.banner {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  background: #3b1d1d;
+  text-align: center;
+}
+.splash {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  font-family: monospace;
+  color: var(--muted);
+}
+code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+  color: var(--gold);
+}
+
+/* ---------- login ---------- */
+.login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+.login-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.75rem 1.5rem;
+}
+h1 {
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  margin: 0 0 1.25rem;
+  font-size: 1.6rem;
+}
+h1 span {
+  color: var(--gold);
+}
+.login form {
+  display: grid;
+  gap: 0.9rem;
+}
+.login label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.login input {
+  width: 100%;
+  padding: 0.75rem 0.8rem;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 16px; /* no iOS zoom on focus */
+}
+.login input:focus {
+  outline: 2px solid var(--gold);
+  border-color: transparent;
+}
+.login input.code {
+  font-family: ui-monospace, monospace;
+  font-size: 1.6rem;
+  letter-spacing: 0.45em;
+  text-align: center;
+}
+.login .error,
+.login .muted {
+  margin: 0;
+  font-size: 0.9rem;
+}
+button.primary {
+  padding: 0.8rem;
+  border: 0;
+  border-radius: 9px;
+  background: var(--gold);
+  color: #14213d;
+  font-weight: 700;
+  cursor: pointer;
+}
+button.primary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+button.link {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0.4rem;
+  text-decoration: underline;
+}
+
+/* ---------- app shell ---------- */
+.app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  padding-top: max(0.6rem, env(safe-area-inset-top));
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  flex-wrap: wrap;
+}
+.topbar h1 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+.tabs button {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.4rem 0.8rem;
+  cursor: pointer;
+  color: var(--muted);
+}
+.tabs button.active {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+.topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.conn-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.conn.ok .conn-dot {
+  background: var(--ok);
+  box-shadow: 0 0 6px var(--ok);
+}
+.conn.warn .conn-dot {
+  background: var(--warn);
+}
+.conn.bad .conn-dot {
+  background: var(--bad);
+}
+
+/* ---------- office ----------
+ * The office canvas always fills the space it is given; Phaser (Scale.RESIZE) zooms the map to fit
+ * and fills the rest by repeating the map's edge tiles. Two layouts, picked by orientation:
+ *  - landscape: the page is exactly one screen tall; office + one-row agent strip on the left,
+ *    collapsible activity panel on the right (scrolls inside itself).
+ *  - portrait: office full width and one screen tall minus the top bar (strip 2x2 under it),
+ *    activity below; the page scrolls.
+ */
+.office-layout {
+  --pad: 1rem;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: var(--pad);
+  padding: var(--pad);
+}
+.office {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+}
+.office-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.office-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.office-stage canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.office-canvas .error {
+  position: absolute;
+  inset: 40% 1rem auto;
+  margin: 0;
+  text-align: center;
+}
+.agent-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.agent-strip li {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 9px;
+  padding: 0.5rem 0.6rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.4rem;
+  align-items: center;
+  align-content: center;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  /* Always room for name + state + detail, so the strip (and the office canvas above it) keeps
+     its height when a detail line comes or goes. */
+  min-height: calc(3lh + 1rem + 2px);
+}
+.agent-strip li.blocked {
+  background: #3b1d1d;
+}
+.agent-strip .state,
+.agent-strip .detail {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.presence {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #6b7280;
+  flex: none;
+}
+.presence.online {
+  background: var(--ok);
+}
+.presence.busy {
+  background: var(--warn);
+}
+
+/* ---------- activity feed ---------- */
+.feed {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem;
+  min-width: 0;
+}
+.feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.feed h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.alert-chip {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  background: var(--bad);
+  color: #1b0d0d;
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.feed-filters {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+}
+.feed-filters label {
+  flex: 1;
+  min-width: 0;
+}
+.feed-filters select {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.45rem;
+}
+.feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.feed-item {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 0.55rem;
+  padding: 0.5rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+.feed-item.alert {
+  background: #3b1d1d;
+  border-color: var(--bad);
+}
+.feed-item.alert.needs_approval {
+  background: #3a2f12;
+  border-color: var(--warn);
+}
+.feed-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-top: 0.3rem;
+}
+.feed-line {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.badge {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--bad);
+  color: #1b0d0d;
+}
+.needs_approval .badge {
+  background: var(--warn);
+}
+.feed-summary {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+  overflow-wrap: anywhere;
+}
+.feed-meta {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 0.15rem;
+}
+.empty {
+  text-align: center;
+  font-size: 0.9rem;
+}
+.more {
+  display: block;
+  margin: 0.5rem auto 0;
+}
+
+/* ---------- chat / files stubs ---------- */
+.single {
+  padding: 1rem;
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+}
+.stub {
+  display: grid;
+  gap: 0.75rem;
+}
+.stub-body {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top-width: 4px;
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+.stub-body h2 {
+  margin-top: 0;
+}
+.agent-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.agent-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.4rem;
+  border: 2px solid;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 700;
+  position: relative;
+  overflow: hidden;
+}
+.g-stripe {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  display: flex;
+}
+.g-stripe i {
+  flex: 1;
+}
+
+/* ---------- activity panel: landscape side panel / portrait section ---------- */
+.feed-panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 0.5rem;
+}
+.feed-panel-body {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.feed-panel-body > .feed {
+  flex: 1 1 auto;
+}
+.feed-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: 2rem;
+  padding: 0.7rem 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.feed-toggle:hover,
+.feed-toggle:focus-visible {
+  color: var(--text);
+  border-color: var(--gold);
+}
+.feed-toggle-label {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.08em;
+}
+
+@media (orientation: landscape) {
+  /* Exactly one screen tall: top bar + office (canvas grows) + strip. */
+  .app.tab-office {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .office-layout {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .feed-panel-body {
+    width: clamp(260px, 24vw, 340px);
+  }
+  .feed-panel-body > .feed {
+    overflow-y: auto;
+  }
+  .office-layout.feed-closed .feed-panel-body {
+    display: none;
+  }
+}
+
+@media (orientation: portrait) {
+  .office-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .office {
+    /* As tall as the screen allows below the top bar; the 2x2 strip sits inside this height. */
+    height: calc(100vh - var(--topbar-h, 56px) - 2 * var(--pad));
+    height: calc(100dvh - var(--topbar-h, 56px) - 2 * var(--pad));
+    min-height: 320px;
+  }
+  .agent-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .feed-toggle {
+    display: none;
+  }
+  .feed-panel-body {
+    flex: 1;
+  }
+}
+
+/* Short landscape screens (phones on their side): keep the office as tall as possible. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .office-layout {
+    --pad: 0.5rem;
+  }
+  .office {
+    gap: 0.4rem;
+  }
+  .topbar {
+    padding-top: max(0.35rem, env(safe-area-inset-top));
+    padding-bottom: 0.35rem;
+  }
+  .agent-strip li {
+    padding: 0.3rem 0.5rem;
+    min-height: calc(2lh + 0.6rem + 2px);
+  }
+  .agent-strip .detail {
+    display: none;
+  }
+}
+
+/* ---------- small screens ---------- */
+@media (max-width: 860px) {
+  .office-layout {
+    --pad: 0.6rem;
+  }
+  .topbar {
+    gap: 0.5rem;
+    padding: 0.5rem 0.6rem;
+  }
+}
+@media (max-width: 860px) and (orientation: portrait) {
+  .tabs {
+    order: 3;
+    width: 100%;
+  }
+  .tabs button {
+    flex: 1;
+  }
+}
