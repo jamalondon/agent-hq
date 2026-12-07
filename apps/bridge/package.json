@@ -1,0 +1,24 @@
+{
+  "name": "@agent-hq/bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent HQ Dell bridge: kanban activity, office events, chat and files between the Dell and the hub. Outbound only.",
+  "type": "module",
+  "bin": {
+    "agent-hq-bridge": "./dist/src/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node --env-file-if-exists=.env dist/src/main.js",
+    "demo": "BRIDGE_DEMO=1 node --env-file-if-exists=.env dist/src/main.js",
+    "pretest": "tsc -p tsconfig.json",
+    "test": "node --test --test-concurrency=1 --test-reporter=spec \"dist/test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@agent-hq/shared": "^0.1.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

@@ -1,0 +1,32 @@
+# Agent HQ bridge — systemd --user unit for the Dell (user milo).
+# Install (see apps/bridge/README.md):
+#   mkdir -p ~/.config/systemd/user ~/.config/agent-hq
+#   cp apps/bridge/deploy/agent-hq-bridge.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now agent-hq-bridge
+#   loginctl enable-linger milo   # keep it running when nobody is logged in
+# Undo:
+#   systemctl --user disable --now agent-hq-bridge && rm ~/.config/systemd/user/agent-hq-bridge.service
+[Unit]
+Description=Agent HQ bridge (Dell -> hub, outbound only)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Code checkout. The bridge is built with `npm run build -w @agent-hq/bridge`.
+WorkingDirectory=%h/agent-hq-bridge/apps/bridge
+# HUB_URL + BRIDGE_TOKEN live here, chmod 600, never in git.
+EnvironmentFile=%h/.config/agent-hq/bridge.env
+# hermes is installed in ~/.local/bin.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node dist/src/main.js
+Restart=always
+RestartSec=5
+# Exit 78 = bad config: don't hot-loop.
+RestartPreventExitStatus=78
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target
