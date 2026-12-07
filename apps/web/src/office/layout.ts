@@ -103,38 +103,42 @@ function mapFacing(f: string): Facing {
   return 'front';
 }
 
-export const DESKS: Record<AgentId, Desk> = {} as any;
-for (const [id, d] of Object.entries(officeData.desks)) {
-  const seat = { x: d.x, y: d.y };
-  const facing = mapFacing(d.facing);
-  
-  // Aisle is one tile in the direction they are facing
+export const DESKS: Record<AgentId, Desk> = (() => {
+  const desks: Partial<Record<AgentId, Desk>> = {};
+  for (const [id, d] of Object.entries(officeData.desks)) {
+    const seat = { x: d.x, y: d.y };
+    const facing = mapFacing(d.facing);
+    
+    // Aisle is the nearest walkable tile in the direction they are facing
+    let dx = 0, dy = 0;
+    if (d.facing === 'up') dy = -32;
+    else if (d.facing === 'down') dy = 32;
+    else if (d.facing === 'left') dx = -32;
+    else if (d.facing === 'right') dx = 32;
+    
+    let aisle = { x: d.x + dx, y: d.y + dy };
+    const ac = Math.floor(aisle.x / TILE_SIZE);
+    const ar = Math.floor(aisle.y / TILE_SIZE);
+    if (ar < 0 || ar >= WALKABLE.length || ac < 0 || ac >= WALKABLE[0]!.length || WALKABLE[ar]![ac] !== 1) {
+      // Find nearest walkable
+      const n = findWalkableNeighbors(Math.floor(d.x / TILE_SIZE), Math.floor(d.y / TILE_SIZE), 1);
+      if (n.length > 0) aisle = n[0]!;
+    }
 
-  let dx = 0, dy = 0;
-  if (id === 'milo') dy = 32;
-  if (id === 'rilo') dx = 64;
-  if (id === 'shilo') dx = 64;
-  if (id === 'hilo') dy = 32;
-  
-  const aisle = { x: d.x + dx, y: d.y + dy };
-
-  
-  // We need 4 visitor slots near the aisle
-  const ac = Math.floor(aisle.x / TILE_SIZE);
-  const ar = Math.floor(aisle.y / TILE_SIZE);
-  const visitorSlots = findWalkableNeighbors(ac, ar, 4);
-  
-  // Cover
-  let cover: [number, number, number, number] | null = null;
-  if (facing === 'back' || facing === 'left') {
-     // Needs cover
-     cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
-  } else if (id === 'rilo') {
-     cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
+    const visitorSlots = findWalkableNeighbors(Math.floor(aisle.x / TILE_SIZE), Math.floor(aisle.y / TILE_SIZE), 4);
+    
+    // Cover
+    let cover: [number, number, number, number] | null = null;
+    if (facing === 'back' || facing === 'left') {
+       cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
+    } else if (id === 'rilo') {
+       cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
+    }
+    
+    desks[id as AgentId] = { seat, facing, aisle, visitor: visitorSlots[0]!, visitorSlots, cover };
   }
-  
-  DESKS[id as AgentId] = { seat, facing, aisle, visitor: visitorSlots[0]!, visitorSlots, cover };
-}
+  return desks as Record<AgentId, Desk>;
+})();
 
 export const MEETING: { center: Point; seats: Record<AgentId, Point> } = {
   center: { x: officeData.meeting.x, y: officeData.meeting.y },
