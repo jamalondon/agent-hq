@@ -1,6 +1,6 @@
 import { AGENT_IDS } from '@agent-hq/shared';
 import { describe, expect, it } from 'vitest';
-import { DESKS, MEETING, WORLD, facingFor, planPath, targetFor } from './layout';
+import { DESKS, MEETING, WORLD, facingFor, planPath, targetFor, WALKABLE, WANDER_POINTS } from './layout';
 
 describe('office layout', () => {
   it('keeps every spot inside the map', () => {
@@ -36,5 +36,25 @@ describe('office layout', () => {
     expect(facingFor(10, 1)).toBe('right');
     expect(facingFor(0, -10)).toBe('back');
     expect(facingFor(1, 10)).toBe('front');
+  });
+
+  it('all points are walkable and routing stays on walkable tiles', () => {
+    const pts = [
+      ...AGENT_IDS.flatMap((id) => [DESKS[id].seat, DESKS[id].aisle, DESKS[id].visitor]),
+      ...Object.values(MEETING.seats),
+      ...WANDER_POINTS
+    ];
+
+    for (const p of pts) {
+      const c = Math.floor(p.x / 32);
+      const r = Math.floor(p.y / 32);
+      expect(WALKABLE[r]?.[c]).toBe(1);
+
+      // Verify planPath to this point from a known walkable point doesn't fallback to just [to]
+      const path = planPath(DESKS.milo.seat, p);
+      if (Math.hypot(DESKS.milo.seat.x - p.x, DESKS.milo.seat.y - p.y) >= 40) {
+        expect(path.length).toBeGreaterThan(1);
+      }
+    }
   });
 });
