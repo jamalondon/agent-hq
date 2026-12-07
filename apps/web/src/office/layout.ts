@@ -1,5 +1,6 @@
 import { AGENT_IDS, type AgentId, type OfficeAgent } from '@agent-hq/shared';
 import type { SurroundFill } from './viewport';
+import officeData from '../../public/game/office/office.json';
 
 /**
  * Office floor plan in world pixels, matched to Hilo's final tile map (game/office/office_bg.png, 
@@ -8,7 +9,7 @@ import type { SurroundFill } from './viewport';
 
 /** The map image and its grid. The scene sizes the world from the loaded image itself. */
 export interface OfficeMap {
-  /** File under public/art/. */
+  /** File under public/game/office/. */
   image: string;
   /** Expected pixel size of `image` (world units). The scene trusts the real image if they differ. */
   width: number;
@@ -23,10 +24,10 @@ export interface OfficeMap {
  * Hilo's top-down tile map uses edge-repeat to seamlessly fill wide screens.
  */
 export const OFFICE_MAP: OfficeMap = {
-  image: 'office/office_bg.png',
-  width: 1024,
-  height: 1024,
-  tileSize: 32,
+  image: `office/${officeData.image}`,
+  width: officeData.width,
+  height: officeData.height,
+  tileSize: officeData.tileSize,
   fill: { kind: 'edge-repeat' },
 };
 
@@ -46,8 +47,10 @@ export interface Desk {
   facing: Facing;
   /** Open-floor point in front of the desk; every walk to/from this desk passes through it. */
   aisle: Point;
-  /** Where a visiting agent stands (`at: other-agent`). */
+  /** Single default visitor slot for tests/scenes */
   visitor: Point;
+  /** Walkable slots for visitors */
+  visitorSlots: Point[];
   /**
    * Part of the map redrawn ABOVE a seated agent so the desk hides their legs (x, y, w, h).
    * Null when the agent sits in front of the desk.
@@ -55,23 +58,93 @@ export interface Desk {
   cover: [number, number, number, number] | null;
 }
 
-export const DESKS: Record<AgentId, Desk> = {
-  milo: { seat: { x: 240, y: 380 }, facing: 'back', aisle: { x: 240, y: 412 }, visitor: { x: 240, y: 444 }, cover: [150, 88, 292, 172] },
-  rilo: { seat: { x: 848, y: 284 }, facing: 'front', aisle: { x: 912, y: 284 }, visitor: { x: 944, y: 284 }, cover: [758, 224, 62, 74] },
-  shilo: { seat: { x: 304, y: 796 }, facing: 'front', aisle: { x: 368, y: 796 }, visitor: { x: 400, y: 796 }, cover: [180, 730, 66, 82] },
-  hilo: { seat: { x: 848, y: 924 }, facing: 'left', aisle: { x: 848, y: 956 }, visitor: { x: 848, y: 988 }, cover: [748, 770, 90, 78] },
-};
+export const WALKABLE: number[][] = officeData.walkable;
 
-/** Around the round table in the middle; one chair per agent. */
+const TILE_SIZE = officeData.tileSize;
+
+function getCR(p: Point) {
+  return { c: Math.floor(p.x / TILE_SIZE), r: Math.floor(p.y / TILE_SIZE) };
+}
+
+function findWalkableNeighbors(c: number, r: number, count: number): Point[] {
+  const pts: Point[] = [];
+  // BFS to find closest walkable tiles
+  const queue = [{c, r}];
+  const visited = new Set<string>();
+  visited.add(`${c},${r}`);
+  
+  while (queue.length > 0 && pts.length < count) {
+    const curr = queue.shift()!;
+    if (WALKABLE[curr.r] && WALKABLE[curr.r]![curr.c] === 1) {
+      pts.push({ x: curr.c * TILE_SIZE + 16, y: curr.r * TILE_SIZE + 16 });
+    }
+    const dr = [-1, 1, 0, 0];
+    const dc = [0, 0, -1, 1];
+    for (let i = 0; i < 4; i++) {
+      const nr = curr.r + dr[i]!;
+      const nc = curr.c + dc[i]!;
+      if (nr >= 0 && nr < WALKABLE.length && nc >= 0 && nc < WALKABLE[0]!.length) {
+        const key = `${nc},${nr}`;
+        if (!visited.has(key)) {
+          visited.add(key);
+          queue.push({ c: nc, r: nr });
+        }
+      }
+    }
+  }
+  return pts;
+}
+
+function mapFacing(f: string): Facing {
+  if (f === 'up') return 'back';
+  if (f === 'down') return 'front';
+  if (f === 'left') return 'left';
+  if (f === 'right') return 'right';
+  return 'front';
+}
+
+export const DESKS: Record<AgentId, Desk> = {} as any;
+for (const [id, d] of Object.entries(officeData.desks)) {
+  const seat = { x: d.x, y: d.y };
+  const facing = mapFacing(d.facing);
+  
+  // Aisle is one tile in the direction they are facing
+
+  let dx = 0, dy = 0;
+  if (id === 'milo') dy = 32;
+  if (id === 'rilo') dx = 64;
+  if (id === 'shilo') dx = 64;
+  if (id === 'hilo') dy = 32;
+  
+  const aisle = { x: d.x + dx, y: d.y + dy };
+
+  
+  // We need 4 visitor slots near the aisle
+  const ac = Math.floor(aisle.x / TILE_SIZE);
+  const ar = Math.floor(aisle.y / TILE_SIZE);
+  const visitorSlots = findWalkableNeighbors(ac, ar, 4);
+  
+  // Cover
+  let cover: [number, number, number, number] | null = null;
+  if (facing === 'back' || facing === 'left') {
+     // Needs cover
+     cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
+  } else if (id === 'rilo') {
+     cover = [d.screen.x, d.screen.y, d.screen.w, d.screen.h];
+  }
+  
+  DESKS[id as AgentId] = { seat, facing, aisle, visitor: visitorSlots[0]!, visitorSlots, cover };
+}
+
 export const MEETING: { center: Point; seats: Record<AgentId, Point> } = {
-  center: { x: 523, y: 575 },
-  seats: {
-    milo: { x: 528, y: 476 },
-    shilo: { x: 624, y: 572 },
-    rilo: { x: 528, y: 668 },
-    hilo: { x: 432, y: 572 },
-  },
+  center: { x: officeData.meeting.x, y: officeData.meeting.y },
+  seats: {} as any
 };
+// Map slots: n: milo, e: shilo, s: rilo, w: hilo
+const meetingMap: Record<string, AgentId> = { n: 'milo', e: 'shilo', s: 'rilo', w: 'hilo' };
+for (const slot of officeData.meeting.slots) {
+  MEETING.seats[meetingMap[slot.id]!] = { x: slot.x, y: slot.y };
+}
 
 /** Open floor spots for idle strolls (a pure UI effect; the hub never invents motion). */
 export const WANDER_POINTS: Point[] = [
@@ -100,9 +173,8 @@ export function targetFor(a: Pick<OfficeAgent, 'agent' | 'at' | 'withAgent'>): {
   }
   if (a.at === 'other-agent' && a.withAgent && a.withAgent !== a.agent) {
     const host = DESKS[a.withAgent];
-    // Spread visitors so two agents at the same desk don't overlap.
-    const slot = AGENT_IDS.indexOf(a.agent) - 1.5;
-    const point = { x: host.visitor.x + slot * 26, y: host.visitor.y + Math.abs(slot) * 6 };
+    const slotIdx = AGENT_IDS.indexOf(a.agent);
+    const point = host.visitorSlots[slotIdx % host.visitorSlots.length]!;
     return { point, facing: host.seat.x > point.x ? 'right' : 'left', key: `visit:${a.withAgent}` };
   }
   const desk = DESKS[a.agent];
@@ -110,14 +182,6 @@ export function targetFor(a: Pick<OfficeAgent, 'agent' | 'at' | 'withAgent'>): {
 }
 
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
-
-/** Every aisle-ish waypoint on open floor. */
-export const WALKABLE: number[][] = [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1], [1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]];
-const TILE_SIZE = 32;
-
-function getCR(p: Point) {
-  return { c: Math.floor(p.x / TILE_SIZE), r: Math.floor(p.y / TILE_SIZE) };
-}
 
 export function planPath(from: Point, to: Point): Point[] {
   if (dist(from, to) < 40) return [to];
@@ -134,7 +198,7 @@ export function planPath(from: Point, to: Point): Point[] {
   const dc = [0, 0, -1, 1, -1, 1, -1, 1];
   
   // Just a failsafe
-  let maxIters = 2000;
+  let maxIters = 4000; // Increased
   
   while (queue.length > 0 && maxIters-- > 0) {
     const curr = queue.shift()!;
@@ -146,6 +210,13 @@ export function planPath(from: Point, to: Point): Point[] {
       const nr = curr.r + dr[i]!;
       const nc = curr.c + dc[i]!;
       if (nr >= 0 && nr < WALKABLE.length && nc >= 0 && nc < WALKABLE[0]!.length && WALKABLE[nr]![nc] === 1) {
+        // Prevent corner cutting for diagonals
+        if (i >= 4) {
+          if (WALKABLE[curr.r]![nc] === 0 || WALKABLE[nr]![curr.c] === 0) {
+            continue;
+          }
+        }
+
         const key = `${nc},${nr}`;
         if (!visited.has(key)) {
           visited.add(key);

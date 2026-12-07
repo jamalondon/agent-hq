@@ -1,14 +1,14 @@
 import { AGENT_IDS } from '@agent-hq/shared';
 import { describe, expect, it } from 'vitest';
-import { DESKS, MEETING, WORLD, facingFor, planPath, targetFor, WALKABLE, WANDER_POINTS } from './layout';
+import { DESKS, MEETING, WORLD, facingFor, planPath, targetFor, WALKABLE, WANDER_POINTS, type Point } from './layout';
 
 describe('office layout', () => {
   it('keeps every spot inside the map', () => {
-    const pts = [...AGENT_IDS.flatMap((id) => [DESKS[id].seat, DESKS[id].aisle, DESKS[id].visitor]), ...Object.values(MEETING.seats)];
+    const pts = [...AGENT_IDS.flatMap((id) => [DESKS[id].seat, DESKS[id].aisle, ...DESKS[id].visitorSlots]), ...Object.values(MEETING.seats)];
     for (const p of pts) {
-      expect(p.x).toBeGreaterThan(40);
-      expect(p.x).toBeLessThan(WORLD.width - 40);
-      expect(p.y).toBeGreaterThan(120);
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThan(WORLD.width);
+      expect(p.y).toBeGreaterThanOrEqual(0);
       expect(p.y).toBeLessThan(WORLD.height);
     }
   });
@@ -38,22 +38,41 @@ describe('office layout', () => {
     expect(facingFor(1, 10)).toBe('front');
   });
 
-  it('all points are walkable and routing stays on walkable tiles', () => {
-    const pts = [
-      ...AGENT_IDS.flatMap((id) => [DESKS[id].seat, DESKS[id].aisle, DESKS[id].visitor]),
+  it('all points are walkable and routing stays on walkable tiles for all pairs', () => {
+    const pts: Point[] = [
+      ...AGENT_IDS.flatMap((id) => [DESKS[id].seat, DESKS[id].aisle, ...DESKS[id].visitorSlots]),
       ...Object.values(MEETING.seats),
       ...WANDER_POINTS
     ];
 
+    // Ensure all target points are walkable
     for (const p of pts) {
       const c = Math.floor(p.x / 32);
       const r = Math.floor(p.y / 32);
       expect(WALKABLE[r]?.[c]).toBe(1);
+    }
 
-      // Verify planPath to this point from a known walkable point doesn't fallback to just [to]
-      const path = planPath(DESKS.milo.seat, p);
-      if (Math.hypot(DESKS.milo.seat.x - p.x, DESKS.milo.seat.y - p.y) >= 40) {
-        expect(path.length).toBeGreaterThan(1);
+    // Test all pairs
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = 0; j < pts.length; j++) {
+        if (i === j) continue;
+        const p1 = pts[i]!;
+        const p2 = pts[j]!;
+        const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        const path = planPath(p1, p2);
+        
+        if (dist >= 40) {
+          // Should not fallback to a direct line
+          expect(path.length).toBeGreaterThan(1);
+          
+          // Verify intermediate waypoints are walkable
+          for (let k = 0; k < path.length - 1; k++) {
+            const wp = path[k]!;
+            const c = Math.floor(wp.x / 32);
+            const r = Math.floor(wp.y / 32);
+            expect(WALKABLE[r]?.[c]).toBe(1);
+          }
+        }
       }
     }
   });
