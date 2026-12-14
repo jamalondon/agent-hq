@@ -31,9 +31,39 @@ export interface BridgeConfig {
   chatSessionPrefix: string;
   reconnectMinMs: number;
   reconnectMaxMs: number;
+  /** Hermes gateway API server (loopback only), e.g. http://127.0.0.1:8642. */
+  hermesApiUrl: string;
+  /**
+   * API_SERVER_KEY per agent. An agent with a key chats over the API server; one without
+   * keeps the `hermes -p <profile> chat` spawn. milo = HERMES_API_KEY, others = HERMES_API_KEY_<AGENT>.
+   */
+  hermesApiKeys: Partial<Record<AgentId, string>>;
+  /** `sqlite` (default): read kanban.db read-only. `rest`: a running `hermes serve` (opt-in). */
+  kanbanSource: 'sqlite' | 'rest';
+  /** `hermes serve` base URL + session token (loopback only). Only used when KANBAN_SOURCE=rest. */
+  hermesDashboardUrl: string;
+  hermesDashboardToken: string | null;
+  /** hq-observer plugin output (one JSON line per Hermes hook). */
+  hermesEventsFile: string;
+  eventsPollMs: number;
 }
 
 export class ConfigError extends Error {}
+
+/** Only loopback Hermes URLs: the Hermes backends have write routes and must never leave the Dell. */
+function loopbackUrl(env: NodeJS.ProcessEnv, key: string, fallback: string): string {
+  const raw = (env[key] ?? '').trim().replace(/\/+$/, '') || fallback;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new ConfigError(`${key} must be a URL`);
+  }
+  if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) {
+    throw new ConfigError(`${key} must be http://127.0.0.1:<port> (loopback only)`);
+  }
+  return raw;
+}
 
 function int(env: NodeJS.ProcessEnv, key: string, fallback: number, min: number): number {
   const raw = env[key];
@@ -57,6 +87,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
   for (const b of boards) {
     if (b !== 'personal' && b !== 'kingdom-brands') throw new ConfigError(`BRIDGE_BOARDS: unknown board "${b}"`);
   }
+  const hermesApiKeys: Partial<Record<AgentId, string>> = {};
+  for (const agent of Object.keys(AGENT_PROFILES) as AgentId[]) {
+    const key = (env[agent === 'milo' ? 'HERMES_API_KEY' : `HERMES_API_KEY_${agent.toUpperCase()}`] ?? '').trim();
+    if (key) hermesApiKeys[agent] = key;
+  }
+  const kanbanSource = env.KANBAN_SOURCE || 'sqlite';
+  if (kanbanSource !== 'sqlite' && kanbanSource !== 'rest') throw new ConfigError('KANBAN_SOURCE must be sqlite or rest');
+  const hermesDashboardToken = (env.HERMES_DASHBOARD_TOKEN ?? '').trim() || null;
+  if (kanbanSource === 'rest' && !hermesDashboardToken) {
+    throw new ConfigError('KANBAN_SOURCE=rest needs HERMES_DASHBOARD_TOKEN (the `hermes serve` session token)');
+  }
   return {
     hubUrl,
     bridgeToken,
@@ -73,6 +114,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     chatSessionPrefix: env.CHAT_SESSION_PREFIX || 'agent-hq',
     reconnectMinMs: int(env, 'RECONNECT_MIN_MS', 1_000, 10),
     reconnectMaxMs: int(env, 'RECONNECT_MAX_MS', 60_000, 10),
+    hermesApiUrl: loopbackUrl(env, 'HERMES_API_URL', 'http://127.0.0.1:8642'),
+    hermesApiKeys,
+    kanbanSource,
+    hermesDashboardUrl: loopbackUrl(env, 'HERMES_DASHBOARD_URL', 'http://127.0.0.1:9119'),
+    hermesDashboardToken,
+    hermesEventsFile: env.HERMES_EVENTS_FILE || join(home, '.local', 'state', 'agent-hq-bridge', 'hermes-events.jsonl'),
+    eventsPollMs: int(env, 'HERMES_EVENTS_POLL_MS', 500, 50),
   };
 }
 

@@ -2,12 +2,14 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentId, AgentPresence, HubToBridgeMessage, OfficeState } from '@agent-hq/shared';
 import { AGENT_IDS } from '@agent-hq/shared';
-import { ChatRunner, runHermesChat, type HermesRunResult, type RunAgentOptions } from './chat.js';
+import { ChatRunner, hermesChat, type HermesRunResult, type RunAgentOptions } from './chat.js';
 import { AGENT_PROFILES, bridgeWsUrl, type BridgeConfig } from './config.js';
 import { DemoDriver } from './demo.js';
 import { HubRest, InboxSync, OutboxWatcher } from './files.js';
+import { HermesActivity, JsonlTailer, pumpHermesEvents, SessionResolver } from './hermes-events.js';
 import { HubClient } from './hub-client.js';
 import { homeStates, mapKanbanEvent, SqliteKanbanReader, type KanbanReader, type KanbanSnapshot } from './kanban.js';
+import { RestKanbanReader } from './kanban-rest.js';
 import { OfficeModel, type Timers } from './office.js';
 import { errMsg, log, type StateStore } from './state.js';
 
@@ -21,6 +23,8 @@ export interface BridgeDeps {
   /** Is this agent's Hermes profile installed? Default: checks ~/.hermes(/profiles/<p>). */
   profileExists?: (agent: AgentId) => boolean;
   officeTimers?: Timers;
+  /** fetch for the loopback Hermes API (session lookups). Default: global fetch. */
+  hermesFetch?: typeof fetch;
 }
 
 export class Bridge {
@@ -29,20 +33,31 @@ export class Bridge {
   readonly chat: ChatRunner;
   readonly inbox: InboxSync;
   readonly outbox: OutboxWatcher;
+  readonly activity: HermesActivity;
   private readonly readers: KanbanReader[];
   private readonly profileExists: (agent: AgentId) => boolean;
   private readonly kanbanHome = new Map<AgentId, OfficeState>();
-  private readonly lastPresence = new Map<AgentId, AgentPresence>();
+  private readonly lastPresence = new Map<AgentId, string>();
   private readonly timers: NodeJS.Timeout[] = [];
   private demo: DemoDriver | null = null;
   private polling = false;
   private lastPollError = '';
+  private pumping = false;
+  private lastPumpError = '';
 
   constructor(
     private readonly cfg: BridgeConfig,
     private readonly deps: BridgeDeps,
   ) {
-    this.readers = deps.readers ?? (cfg.demo ? [] : cfg.boards.map((b) => SqliteKanbanReader.forBoard(cfg.hermesHome, b)));
+    this.readers =
+      deps.readers ??
+      (cfg.demo
+        ? []
+        : cfg.boards.map((b) =>
+            cfg.kanbanSource === 'rest' && cfg.hermesDashboardToken
+              ? new RestKanbanReader(b, cfg.hermesDashboardUrl, cfg.hermesDashboardToken)
+              : SqliteKanbanReader.forBoard(cfg.hermesHome, b),
+          ));
     this.profileExists =
       deps.profileExists ??
       ((agent) => {
@@ -60,6 +75,7 @@ export class Bridge {
       onConnected: () => this.onConnected(),
     });
     this.office = new OfficeModel((event) => this.hub.send({ type: 'event', event }), deps.officeTimers);
+    this.activity = new HermesActivity(() => this.refreshAgents(), deps.officeTimers);
     const rest = new HubRest(cfg.hubUrl, cfg.bridgeToken, deps.fetchImpl);
     this.inbox = new InboxSync({
       rest,
@@ -70,7 +86,7 @@ export class Bridge {
     this.outbox = new OutboxWatcher({ rest, hqDir: cfg.hqDir });
     this.chat = new ChatRunner({
       send: (m) => this.hub.send(m),
-      run: deps.runHermes ?? runHermesChat,
+      run: deps.runHermes ?? hermesChat(cfg),
       hasDone: (id) => deps.state.hasChat(id),
       markDone: (id) => deps.state.addChat(id),
       onBusyChange: () => this.refreshAgents(),
@@ -101,8 +117,9 @@ export class Bridge {
       this.demo = new DemoDriver(this.office);
       this.demo.start();
     } else {
-      this.pollKanban();
-      this.every(this.cfg.kanbanPollMs, () => this.pollKanban());
+      void this.pollKanban();
+      this.every(this.cfg.kanbanPollMs, () => void this.pollKanban());
+      this.startHermesEvents();
     }
     this.every(this.cfg.statusIntervalMs, () => this.sendStatuses());
     this.outbox.start(this.cfg.outboxPollMs, () => this.hub.connected);
@@ -115,12 +132,39 @@ export class Bridge {
     this.demo?.stop();
     this.outbox.stop();
     this.office.stop();
+    this.activity.stop();
     this.hub.stop();
     for (const r of this.readers) r.close();
   }
 
   private every(ms: number, fn: () => void): void {
     this.timers.push(setInterval(fn, ms));
+  }
+
+  /**
+   * Live desk activity from the hq-observer log. Sessions resolve to an agent only through a profile's
+   * API key, so with no keys nothing could resolve and the tail is not started.
+   */
+  private startHermesEvents(): void {
+    if (!Object.keys(this.cfg.hermesApiKeys).length) {
+      log.info('hermes events: no HERMES_API_KEY set, live activity is off');
+      return;
+    }
+    const tailer = new JsonlTailer(this.cfg.hermesEventsFile);
+    const resolver = new SessionResolver(this.cfg.hermesApiUrl, this.cfg.hermesApiKeys, this.deps.hermesFetch);
+    tailer.read(); // position at the end now; nothing older is replayed
+    this.every(this.cfg.eventsPollMs, () => {
+      if (this.pumping) return;
+      this.pumping = true;
+      pumpHermesEvents(tailer, resolver, this.activity)
+        .then(() => (this.lastPumpError = ''))
+        .catch((err: unknown) => {
+          const msg = `hermes events: ${errMsg(err)}`;
+          if (msg !== this.lastPumpError) log.warn(msg);
+          this.lastPumpError = msg;
+        })
+        .finally(() => (this.pumping = false));
+    });
   }
 
   private onConnected(): void {
@@ -143,13 +187,14 @@ export class Bridge {
   }
 
   /** Read new kanban events from every board, send them up, then refresh desk states. */
-  pollKanban(): void {
+  async pollKanban(): Promise<void> {
     if (this.polling) return;
     this.polling = true;
     try {
       const snaps: KanbanSnapshot[] = [];
       for (const r of this.readers) {
         try {
+          await r.refresh?.(this.deps.state.data.cursors[r.board]);
           this.readBoard(r);
           const s = r.snapshot();
           if (s) snaps.push(s);
@@ -192,17 +237,17 @@ export class Bridge {
     }
   }
 
-  /** Desk state = kanban state, or `working` while the agent answers a chat. Presence follows. */
+  /** Desk state = kanban state, or `working` while the agent answers a chat or is busy in Hermes. Presence follows. */
   private refreshAgents(): void {
     if (!this.demo) {
       for (const a of AGENT_IDS) {
         const k = this.kanbanHome.get(a) ?? 'idle';
-        this.office.setHome(a, k === 'idle' && this.chat.isBusy(a) ? 'working' : k);
+        this.office.setHome(a, k === 'idle' && (this.chat.isBusy(a) || this.activity.isBusy(a)) ? 'working' : k);
       }
     }
     for (const a of AGENT_IDS) {
-      const p = this.presence(a).presence;
-      if (this.lastPresence.get(a) !== p) this.sendStatus(a);
+      const p = this.presence(a);
+      if (this.lastPresence.get(a) !== `${p.presence}|${p.detail}`) this.sendStatus(a);
     }
   }
 
@@ -212,12 +257,16 @@ export class Bridge {
     const k = this.kanbanHome.get(agent);
     if (k === 'working') return { presence: 'busy', detail: 'working on a card' };
     if (k === 'reviewing') return { presence: 'busy', detail: 'reviewing a card' };
+    if (this.activity.isBusy(agent)) {
+      const tool = this.activity.tool(agent);
+      return { presence: 'busy', detail: tool ? `using ${tool}` : 'thinking' };
+    }
     return { presence: 'online', detail: null };
   }
 
   private sendStatus(agent: AgentId): void {
     const { presence, detail } = this.presence(agent);
-    this.lastPresence.set(agent, presence);
+    this.lastPresence.set(agent, `${presence}|${detail}`);
     this.hub.send({ type: 'agent.status', agent, presence, detail });
   }
 
