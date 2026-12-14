@@ -180,7 +180,7 @@ describe('chat helpers', () => {
   });
 
   it('agent env drops the bridge token and HERMES_* worker vars', () => {
-    const env = agentEnv({ PATH: '/bin', HOME: '/h', BRIDGE_TOKEN: 'x', HERMES_KANBAN_TASK: 't', HUB_URL: 'u' });
+    const env = agentEnv({ PATH: '/bin', HOME: '/h', BRIDGE_TOKEN: 'x', HERMES_KANBAN_TASK: 't', HUB_URL: 'u', HERMES_API_KEY: 'k', HERMES_DASHBOARD_TOKEN: 'd' });
     assert.deepEqual(Object.keys(env).sort(), ['HOME', 'PATH']);
   });
 

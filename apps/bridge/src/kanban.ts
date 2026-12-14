@@ -49,6 +49,8 @@ export const MAPPED_KINDS = [
 
 export interface KanbanReader {
   readonly board: Board;
+  /** Async readers (REST) fetch here once per poll; the sync methods below answer from that fetch. */
+  refresh?(after: number | undefined): Promise<void>;
   maxEventId(): number | null;
   eventsAfter(id: number, limit?: number): RawKanbanEvent[] | null;
   snapshot(): KanbanSnapshot | null;

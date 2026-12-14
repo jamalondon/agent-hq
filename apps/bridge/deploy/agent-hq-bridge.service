@@ -18,6 +18,8 @@ Type=simple
 WorkingDirectory=%h/agent-hq-bridge/apps/bridge
 # HUB_URL + BRIDGE_TOKEN live here, chmod 600, never in git.
 EnvironmentFile=%h/.config/agent-hq/bridge.env
+# HERMES_API_KEY[_<AGENT>] for the Hermes API server, chmod 600. Optional (leading -): without it chat keeps spawning `hermes chat`.
+EnvironmentFile=-%h/.config/agent-hq/hermes-api.env
 # hermes is installed in ~/.local/bin.
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/env node dist/src/main.js

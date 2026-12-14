@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import type { AgentId, ChatMessage, ChatTopic } from '@agent-hq/shared';
 import { CHAT_LIMITS } from '@agent-hq/shared';
-import { AGENT_PROFILES } from './config.js';
+import { AGENT_PROFILES, type BridgeConfig } from './config.js';
+import { agentFromProfile } from './kanban.js';
 import { errMsg, log } from './state.js';
 
 export interface HermesRunResult {
@@ -129,6 +130,99 @@ export function parseStreamJson(out: string): { text: string; error: string | nu
     } else if (ev.type === 'error' && typeof ev.message === 'string') error = ev.message;
   }
   return { text: (result ?? chunks.join('')).trim(), error };
+}
+
+/** API server base for a profile: `default` (Milo) at the root, named profiles under /p/<profile> (multiplex_profiles). */
+export function profileBase(apiUrl: string, profile: string): string {
+  return profile === 'default' ? apiUrl : `${apiUrl}/p/${encodeURIComponent(profile)}`;
+}
+
+export interface ApiChatOptions extends RunAgentOptions {
+  apiUrl: string;
+  apiKey: string;
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * One chat turn through the Hermes API server instead of a `hermes chat` process.
+ * Continuity: the CLI path names the session `<prefix>-<agent>` (a title), so look that title up and continue
+ * the same session with `X-Hermes-Session-Id`; with no such session yet, the name itself becomes the id.
+ * Streams (SSE keepalives hold the connection open for long turns) and returns the joined text.
+ */
+export async function runHermesApiChat(o: ApiChatOptions): Promise<HermesRunResult> {
+  const f = o.fetchImpl ?? fetch;
+  const base = profileBase(o.apiUrl, o.profile);
+  const auth = { Authorization: `Bearer ${o.apiKey}` };
+  const signal = AbortSignal.timeout(o.timeoutMs);
+  const fail = (error: string): HermesRunResult => ({ ok: false, text: '', error: error.slice(0, 300), timedOut: false });
+  try {
+    const found = await f(`${base}/api/sessions?title=${encodeURIComponent(o.sessionName)}`, { headers: auth, signal });
+    if (!found.ok) return fail(await apiError(found));
+    const list = (await found.json()) as { data?: { id?: unknown }[] };
+    const first = list.data?.[0]?.id;
+    const sessionId = typeof first === 'string' && first ? first : o.sessionName;
+    const res = await f(`${base}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json', 'X-Hermes-Session-Id': sessionId },
+      body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: o.prompt }] }),
+      signal,
+    });
+    if (!res.ok) return fail(await apiError(res));
+    const parsed = parseChatSse(await res.text());
+    if (parsed.error) return fail(parsed.error);
+    if (!parsed.text) return fail('empty reply');
+    return { ok: true, text: parsed.text, error: null, timedOut: false };
+  } catch (err) {
+    if (signal.aborted) return { ok: false, text: '', error: `timed out after ${Math.round(o.timeoutMs / 1000)} s`, timedOut: true };
+    return fail(`hermes api: ${errMsg(err)}`);
+  }
+}
+
+async function apiError(res: Response): Promise<string> {
+  let detail = '';
+  try {
+    const body = (await res.json()) as { error?: { message?: unknown } };
+    if (typeof body.error?.message === 'string') detail = `: ${body.error.message}`;
+  } catch {
+    /* not JSON */
+  }
+  return `hermes api ${res.status}${detail}`;
+}
+
+/** OpenAI chat-completion SSE: join `choices[0].delta.content`; an `error` object wins. Other events are ignored. */
+export function parseChatSse(raw: string): { text: string; error: string | null } {
+  const chunks: string[] = [];
+  let error: string | null = null;
+  for (const line of raw.split('\n')) {
+    if (!line.startsWith('data:')) continue;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') continue;
+    let ev: { choices?: { delta?: { content?: unknown } }[]; error?: { message?: unknown } };
+    try {
+      ev = JSON.parse(data) as typeof ev;
+    } catch {
+      continue;
+    }
+    if (ev.error) error = typeof ev.error.message === 'string' ? ev.error.message : 'hermes api error';
+    const c = ev.choices?.[0]?.delta?.content;
+    if (typeof c === 'string') chunks.push(c);
+  }
+  return { text: chunks.join('').trim(), error };
+}
+
+/**
+ * Chat transport per agent: the API server when the bridge has that profile's API_SERVER_KEY,
+ * else the `hermes -p <profile> chat` spawn (named profiles reject the default key; see docs/hermes-api-bridge.md).
+ */
+export function hermesChat(
+  cfg: Pick<BridgeConfig, 'hermesApiUrl' | 'hermesApiKeys'>,
+  spawnRun: (o: RunAgentOptions) => Promise<HermesRunResult> = runHermesChat,
+): (o: RunAgentOptions) => Promise<HermesRunResult> {
+  return (o) => {
+    const agent = agentFromProfile(o.profile);
+    const apiKey = agent ? cfg.hermesApiKeys[agent] : undefined;
+    return apiKey ? runHermesApiChat({ ...o, apiUrl: cfg.hermesApiUrl, apiKey }) : spawnRun(o);
+  };
 }
 
 export type ChatSend = (

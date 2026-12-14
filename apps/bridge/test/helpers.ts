@@ -250,6 +250,13 @@ export function testConfig(over: Partial<BridgeConfig>): BridgeConfig {
     chatSessionPrefix: 'agent-hq',
     reconnectMinMs: 20,
     reconnectMaxMs: 200,
+    hermesApiUrl: 'http://127.0.0.1:1',
+    hermesApiKeys: {},
+    kanbanSource: 'sqlite',
+    hermesDashboardUrl: 'http://127.0.0.1:1',
+    hermesDashboardToken: null,
+    hermesEventsFile: join(dir, 'hermes-events.jsonl'),
+    eventsPollMs: 50,
     ...over,
   };
 }
