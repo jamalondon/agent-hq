@@ -408,6 +408,7 @@ describe('RestKanbanReader', () => {
     assert.equal(r.maxEventId(), 12);
     assert.deepEqual(r.eventsAfter(12), []);
     assert.equal(wsSeen.length, 0, 'no cursor yet: board only');
+    assert.deepEqual(r.snapshot(), { running: [{ profile: 'hilo', review: true }], blocked: ['hilo'] }, 'running cards resolved without a cursor');
 
     await r.refresh(9);
     assert.deepEqual(wsSeen, [{ since: '9', token: 'dash-tok', origin: url }]);

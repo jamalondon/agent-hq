@@ -70,8 +70,8 @@ export class RestKanbanReader implements KanbanReader {
     this.tasks = new Map(b.columns.flatMap((c) => c.tasks).map((t) => [t.id, t]));
     this.latest = Number(b.latest_event_id);
     this.events = [];
-    if (after === undefined || after >= this.latest) return;
-    for (const e of await this.eventsSince(after)) {
+    const fresh = after !== undefined && after < this.latest ? await this.eventsSince(after) : [];
+    for (const e of fresh) {
       const mapped = MAPPED.has(e.kind);
       const t = this.tasks.get(e.task_id);
       // Unmapped kinds (heartbeats...) still pass through so the cursor moves past them; they map to nothing.
