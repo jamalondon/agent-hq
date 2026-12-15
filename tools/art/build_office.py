@@ -50,10 +50,10 @@ def foot(col, row, dx=16, dy=28):
 FORCE_WALK = [
     # Milo: in front of the screen-wall desk keyboard
     (7, 11),
-    # Rilo: chair behind the top-right white desk (+ corridor between Rilo's desk & Lilo's rack)
-    (26, 7), (27, 7), (28, 7), (28, 8), (29, 8), (29, 9), (29, 10), (28, 10), (27, 10), (27, 11), (26, 11), (26, 12),
-    # Lilo: chair in front of the mid-right maintenance desk (+ approach from left/below)
-    (25, 17), (24, 17), (24, 18), (25, 18),
+    # Rilo: chair behind the top-right white desk (steps onto open floor at (28,7) -> (29,8..12) -> (24..28,12..13))
+    (26, 7), (27, 7),
+    # Lilo: chair in front of the mid-right maintenance desk (steps onto open floor at (23,19))
+    (25, 19), (24, 19),
     # Shilo: chair behind the bottom-left white desk (approach from right, (10,24))
     (9, 24), (10, 24),
     # Hilo: front chair at the round night-shift table (+ approach from below)
@@ -75,7 +75,7 @@ DESKS = {
               "note": "white builder desk bottom-left, back chair"},
     "hilo":  {"tile": (26, 28), "facing": "left", "screen": {"x": 750, "y": 770, "w": 90, "h": 78},
               "note": "round wooden night-shift table bottom-right, laptop, front chair"},
-    "lilo":  {"tile": (25, 17), "facing": "up",   "screen": {"x": 864, "y": 412, "w": 66, "h": 74},
+    "lilo":  {"tile": (25, 19), "facing": "up",   "screen": {"x": 864, "y": 477, "w": 66, "h": 74},
               "note": "maintenance corner mid-right: dark desk with monitor, server rack, purple-teal lamp"},
 }
 MEETING_CENTER = {"x": 524, "y": 576}  # round table centre
