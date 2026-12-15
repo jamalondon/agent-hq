@@ -35,11 +35,16 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageDraw
 
-GAME = os.environ.get('GAME_ASSETS_DIR', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RAW = os.path.join(GAME, "raw")
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_GAME = os.path.join(os.path.dirname(os.path.dirname(HERE)), "apps", "web", "public", "game")
+GAME = os.environ.get("GAME_ASSETS_DIR", REPO_GAME)
+_default_raw = os.path.join(GAME, "raw")
+if not os.path.isdir(_default_raw):
+    _default_raw = os.path.expanduser("~/HQ/art/game/raw")
+RAW = os.environ.get("RAW_ART_DIR", _default_raw)
 OUT = os.path.join(GAME, "sprites")
 PREV = os.path.join(GAME, "previews")
-DBG = os.path.join(GAME, "tools", "debug")
+DBG = os.path.join(HERE, "debug")
 
 FW, FH = 32, 48          # frame size
 COLS, ROWS = 4, 7
@@ -86,6 +91,13 @@ CONFIG = {
         "bands": [(207, 234), (410, 436)],
         "grid": False,
         "desk": [12, 13, 14],
+    },
+    "lilo": {
+        "text": "white",
+        "bands": [],
+        "grid": False,
+        "desk": [8, 12],
+        "purple_safe": True,
     },
 }
 
@@ -145,6 +157,15 @@ FRAME_MAP = {
         "typing": [(5,), (6,), (7,), (6,)],
         "talking": [(15,), (16,), (19,), (16,)],
     },
+    "lilo": {
+        "idle": _idle(1),
+        "walk_down": _walk(0),
+        "walk_up": _walk(0, "back"),
+        "walk_left": [(1,), (2,), (3,), (5,)],
+        "walk_right": [(1, "flip"), (2, "flip"), (3, "flip"), (5, "flip")],
+        "typing": _typing([8, 12], 0),
+        "talking": [(14,), (0,), (15,), (0,)],
+    },
 }
 
 # Back-view synthesis for agents with no back-facing raw frame: recolour the face
@@ -168,18 +189,53 @@ BACK_RULES = {
         # white tee, gold chain, neck -> jacket green
         ((0.36, 0.66), (-5, 5), lambda r, g, b, l, s: (l > 140) | ((r > 140) & (g > 90) & (b < 140)), (70, 124, 100)),
     ],
+    "lilo": [
+        # face skin, eyes, mouth -> dark brown hair; keep teal earbud (g > r + 25)
+        ((0.12, 0.36), (-8, 5), lambda r, g, b, l, s: ~(g > r + 25), (96, 58, 42), "interior"),
+        # dark tee + teal lanyard + silver badge on chest -> jacket purple
+        ((0.36, 0.68), (-5, 5), lambda r, g, b, l, s: (l > 45), (108, 68, 162)),
+    ],
 }
-TYPING_CUT = {"milo": 0.56, "shilo": 0.52, "rilo": 0.47, "hilo": 0.5}   # desk-top height as fraction of desk blob
+TYPING_CUT = {"milo": 0.56, "shilo": 0.52, "rilo": 0.47, "hilo": 0.5, "lilo": 0.58}   # desk-top height as fraction of desk blob
 LEG_LIFT = 2
 
 
 # ---------------------------------------------------------------- extraction
-def magenta_bg(a):
+def magenta_bg(a, purple_safe=False):
     im = a.astype(int)
     r, g, b = im[..., 0], im[..., 1], im[..., 2]
     m = np.minimum(r, b) - g
     border = np.concatenate([m[:8].ravel(), m[-8:].ravel(), m[:, :8].ravel(), m[:, -8:].ravel()])
-    return m > 0.35 * np.median(border)
+    bmed = np.median(border)
+    if not purple_safe:
+        return m > 0.35 * bmed
+    # Bright pink-magenta chroma key (e.g. ~223,20,173) without eating darker purple clothing
+    bg = (m > 0.50 * bmed) & (r > 185) & (g < 75) & (b > 130)
+    # Remove 1-px anti-aliased fringe touching the chroma key
+    pad = np.pad(bg, 1, constant_values=True)
+    adj = pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
+    bg = bg | (adj & (m > 0.35 * bmed) & (r > 140))
+    return bg
+
+
+def shift_purple_safe(rgba):
+    """Shift magenta-leaning purple clothing into indigo-violet (min(R,B)-G <= 44)
+    so it stays unmistakably purple while never tripping chroma-fringe checks."""
+    out = rgba.copy()
+    op = out[..., 3] > 0
+    rgb = out[..., :3].astype(int)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    m = np.minimum(r, b) - g
+    hit = op & (m > 44)
+    if hit.any():
+        # Preserve luminance/shading while shifting hue from magenta-purple to violet-purple
+        g_new = np.clip(g[hit] + (m[hit] - 38) // 2, 0, 255)
+        r_new = np.clip(np.minimum(r[hit], g_new + 42), 0, 255)
+        b_new = np.clip(b[hit] + 24, 0, 255)
+        out[hit, 0] = r_new
+        out[hit, 1] = g_new
+        out[hit, 2] = b_new
+    return out
 
 
 def text_mask(a, kind):
@@ -225,7 +281,7 @@ def extract_blobs(agent):
     cfg = CONFIG[agent]
     a = np.array(Image.open(os.path.join(RAW, f"{agent}_sheet_raw.png")).convert("RGB"))
     H, W, _ = a.shape
-    fg = ~magenta_bg(a)
+    fg = ~magenta_bg(a, purple_safe=bool(cfg.get("purple_safe")))
     if cfg["grid"]:
         im = a.astype(int)
         dark = (im.mean(2) < 70) & ((im.max(2) - im.min(2)) < 40)
@@ -266,6 +322,8 @@ def extract_blobs(agent):
         rgba = np.zeros((by2 - by1, bx2 - bx1, 4), np.uint8)
         rgba[..., :3] = a[by1:by2, bx1:bx2]
         rgba[..., 3] = keep[by1:by2, bx1:bx2] * 255
+        if cfg.get("purple_safe"):
+            rgba = shift_purple_safe(rgba)
         blobs.append(rgba)
     return blobs
 
@@ -327,6 +385,9 @@ def build_palette(cells_by_agent):
     used = np.unique(np.array(q))
     pal = pal[used]
     pal = pal[magentaness(pal) < 50]   # never ship chroma-coloured entries
+    # Guarantee 3 violet-purple shades (dark/mid/light, all mag <= 42) so Lilo's jacket never snaps to grey
+    purple_ramp = np.array([[72, 46, 118], [108, 68, 162], [142, 100, 196]], dtype=pal.dtype)
+    pal = np.vstack([pal, purple_ramp])
     return pal
 
 
@@ -530,7 +591,7 @@ def place_top(small):
     return cell
 
 
-TYPING_HALF_WIDTH = {"milo": 10, "shilo": 10, "rilo": 7, "hilo": 10}   # body column band kept (drops chair/monitor bits)
+TYPING_HALF_WIDTH = {"milo": 10, "shilo": 10, "rilo": 7, "hilo": 10, "lilo": 8}   # body column band kept (drops chair/monitor bits)
 
 
 def composite_typing(up, base, half):

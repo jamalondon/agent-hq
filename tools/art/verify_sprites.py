@@ -23,7 +23,7 @@ def fail(msg):
     print("FAIL", msg)
 
 
-for ag in (sys.argv[1:] or ["milo", "shilo", "rilo", "hilo"]):
+for ag in (sys.argv[1:] or ["milo", "shilo", "rilo", "hilo", "lilo"]):
     im = Image.open(os.path.join(GAME, "sprites", f"{ag}.png"))
     if im.size != (FW * COLS, FH * ROWS) or im.mode != "RGBA":
         fail(f"{ag}: size/mode {im.size} {im.mode}")

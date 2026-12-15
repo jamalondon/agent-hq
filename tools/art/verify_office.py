@@ -14,6 +14,13 @@ ok = True
 if rows != data["height"] // T or cols != data["width"] // T or any(len(r) != cols for r in grid):
     print("FAIL grid shape", rows, cols); ok = False
 
+EXPECTED_DESKS = {"milo", "shilo", "rilo", "hilo", "lilo"}
+EXPECTED_SLOTS = {"n", "e", "s", "w", "x"}
+if set(data["desks"].keys()) != EXPECTED_DESKS:
+    print("FAIL desks", sorted(data["desks"].keys())); ok = False
+if {s["id"] for s in data["meeting"]["slots"]} != EXPECTED_SLOTS:
+    print("FAIL meeting slots", [s["id"] for s in data["meeting"]["slots"]]); ok = False
+
 points = {f"desk:{k}": (v["x"], v["y"]) for k, v in data["desks"].items()}
 for s in data["meeting"]["slots"]:
     points[f"meeting:{s['id']}"] = (s["x"], s["y"])

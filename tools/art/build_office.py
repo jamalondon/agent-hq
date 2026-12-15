@@ -9,10 +9,11 @@ import json, os
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GAME = os.environ.get('GAME_ASSETS_DIR', os.path.dirname(HERE))
+REPO_OFFICE = os.path.join(os.path.dirname(os.path.dirname(HERE)), "apps", "web", "public", "game", "office")
+GAME = os.environ.get("GAME_ASSETS_DIR", REPO_OFFICE)
 BG = os.path.join(GAME, "office_bg.png")
 OUT_JSON = os.path.join(GAME, "office.json")
-OUT_DEBUG = os.path.join(HERE, "office_debug.png")
+OUT_DEBUG = os.path.join(HERE, "debug", "office_debug.png")
 T = 32
 BLOCK_FRACTION = 0.30  # tile blocked if >=30% of pixels are not plain floor
 
@@ -49,15 +50,17 @@ def foot(col, row, dx=16, dy=28):
 FORCE_WALK = [
     # Milo: in front of the screen-wall desk keyboard
     (7, 11),
-    # Rilo: chair behind the top-right white desk (+ approach from the right)
-    (26, 8), (27, 8),
+    # Rilo: chair behind the top-right white desk (+ corridor between Rilo's desk & Lilo's rack)
+    (26, 7), (27, 7), (28, 7), (28, 8), (29, 8), (29, 9), (29, 10), (28, 10), (27, 10), (27, 11), (26, 11), (26, 12),
+    # Lilo: chair in front of the mid-right maintenance desk (+ approach from left/below)
+    (25, 17), (24, 17), (24, 18), (25, 18),
     # Shilo: chair behind the bottom-left white desk (approach from right, (10,24))
-    (9, 24),
+    (9, 24), (10, 24),
     # Hilo: front chair at the round night-shift table (+ approach from below)
     (26, 28), (26, 29),
-    # Meeting: north gap, south gap and the two side pockets linked under the table rim
+    # Meeting: north gap, south gap, side pockets, and new south stool slot 'x'
     (16, 12), (16, 13), (16, 14),
-    (16, 20), (16, 21), (16, 22),
+    (16, 20), (16, 21), (16, 22), (16, 23), (16, 24), (16, 25),
     (13, 17), (13, 18), (13, 19), (14, 19), (15, 19), (15, 20),
     (19, 17), (19, 18), (19, 19), (18, 19), (17, 19), (17, 20),
 ]
@@ -65,20 +68,23 @@ FORCE_BLOCK = [(c, 0) for c in range(32)] + [(3, 24)]  # top edge: a 48px sprite
 
 DESKS = {
     "milo":  {"tile": (7, 11),  "facing": "up",   "screen": {"x": 150, "y": 88, "w": 292, "h": 172},
-              "note": "corner desk with the curved wall of screens (top-left)"},
-    "rilo":  {"tile": (26, 8),  "facing": "down", "screen": {"x": 758, "y": 224, "w": 62, "h": 74},
-              "note": "white desk top-right, chair behind desk"},
-    "shilo": {"tile": (9, 24),  "facing": "down", "screen": {"x": 180, "y": 730, "w": 66, "h": 82},
-              "note": "white desk bottom-left, back chair"},
-    "hilo":  {"tile": (26, 28), "facing": "left", "screen": {"x": 748, "y": 770, "w": 90, "h": 78},
+              "note": "corner desk with the curved wall of screens + purple lamp (top-left)"},
+    "rilo":  {"tile": (26, 7),  "facing": "down", "screen": {"x": 760, "y": 192, "w": 68, "h": 76},
+              "note": "white design desk top-right, chair behind desk"},
+    "shilo": {"tile": (9, 24),  "facing": "down", "screen": {"x": 184, "y": 728, "w": 68, "h": 80},
+              "note": "white builder desk bottom-left, back chair"},
+    "hilo":  {"tile": (26, 28), "facing": "left", "screen": {"x": 750, "y": 770, "w": 90, "h": 78},
               "note": "round wooden night-shift table bottom-right, laptop, front chair"},
+    "lilo":  {"tile": (25, 17), "facing": "up",   "screen": {"x": 864, "y": 412, "w": 66, "h": 74},
+              "note": "maintenance corner mid-right: dark desk with monitor, server rack, purple-teal lamp"},
 }
-MEETING_CENTER = {"x": 523, "y": 575}  # round table centre
+MEETING_CENTER = {"x": 524, "y": 576}  # round table centre
 MEETING_SLOTS = [
     {"id": "n", "tile": (16, 14), "facing": "down"},
     {"id": "e", "tile": (19, 17), "facing": "left"},
     {"id": "s", "tile": (16, 20), "facing": "up"},
     {"id": "w", "tile": (13, 17), "facing": "right"},
+    {"id": "x", "tile": (16, 23), "facing": "up"},
 ]
 SPAWN_TILE = (16, 29)
 
@@ -153,7 +159,7 @@ def main():
                 d.rectangle(box, fill=(0, 255, 0, 45), outline=(0, 160, 0, 90))
             else:
                 d.rectangle(box, fill=(255, 0, 0, 80), outline=(160, 0, 0, 110))
-    colors = {"milo": (255, 215, 0), "shilo": (0, 200, 90), "rilo": (80, 140, 255), "hilo": (200, 80, 255)}
+    colors = {"milo": (255, 215, 0), "shilo": (0, 200, 90), "rilo": (80, 140, 255), "hilo": (200, 80, 255), "lilo": (20, 184, 166)}
     for k, p in desks.items():
         col = colors[k] + (255,)
         s = p["screen"]
@@ -170,6 +176,7 @@ def main():
     sp = data["spawn"]
     d.rectangle([sp["x"] - 7, sp["y"] - 7, sp["x"] + 7, sp["y"] + 7], fill=(0, 255, 255, 255), outline=(0, 0, 0, 255))
     d.text((sp["x"] + 9, sp["y"] - 8), "spawn", fill=(0, 0, 0, 255))
+    os.makedirs(os.path.dirname(OUT_DEBUG), exist_ok=True)
     out = Image.alpha_composite(im.convert("RGBA"), ov)
     out.save(OUT_DEBUG)
     print("wrote", OUT_JSON, "and", OUT_DEBUG)

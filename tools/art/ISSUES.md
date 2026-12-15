@@ -21,15 +21,18 @@ Walk rows marked **procedural** come from one pose: lift the left leg 2 px, neut
 | shilo | #0 + breath | procedural #0 | **synthesised back view** from #0 | real stride #1,#2,#3,#2 | mirrored walk_left | desk #8-#10 upper body on #0 legs | #13, #12, #15, #12 |
 | rilo | #12 + breath | procedural #10 | procedural #5 (real back view) | procedural #2 | mirrored walk_left | desk #8-#9 upper body on #0 legs | #15, #12, #15, #12 |
 | hilo | #1 + breath | procedural #1 | procedural #9 (real back view) | procedural #4 | mirrored walk_left | **substitute:** #5,#6,#7,#6 (tapping tablet, seen from behind) | #15, #16, #19, #16 |
+| lilo | #1 + breath | procedural #0 | **synthesised back view** from #0 | real stride #1,#2,#3,#5 | mirrored walk_left | desk #8,#12 upper body on #0 legs, hand jitter | #14, #0, #15, #0 |
 
 ## Rejected raw frames (not shipped)
 - **milo #0, #8, #9, #10, #11:** broken props. He holds **two clipboards** at once (one raised, one at the hip).
 - **milo:** no back view and no right-facing pose. Every pose is 3/4 facing left, so walk_down is a 3/4 pose, not true front-facing.
-- **milo #13, shilo #8-#10, rilo #8-#9:** desk/monitor fused to the body. Only the upper body is used.
+- **milo #13, shilo #8-#10, rilo #8-#9, lilo #8/#12:** desk/monitor fused to the body. Only the upper body is used.
 - **shilo #7:** side view in a different style (no tee, arm stretched out), inconsistent with the rest.
 - **shilo #11:** seated in a chair with the chair baked in.
-- **shilo:** no back-facing frame. walk_up is synthesised.
+- **shilo, lilo:** no back-facing frame. walk_up is synthesised.
 - **rilo #3, #11, #13:** broken props. He holds **two coffee mugs**.
+- **lilo #4, #6, #7, #9, #11, #13:** broken props. He holds **two coffee thermoses**.
+- **lilo purple jacket chroma handling:** raw sheet has no text labels or grid lines; `purple_safe` chroma keying isolates the bright pink-magenta border without keying out Lilo's darker purple jacket, and shifts purple shades into a 3-tone violet-purple ramp (`min(R,B)-G <= 42`) so `verify_sprites.py` passes with 0 magenta-fringe pixels.
 - **hilo #12, #13, #14:** desk, monitor and chair fused with the body (seen from behind). Not separable, replaced by the tablet-tapping frames.
 
 ## Known limitations / follow-ups
