@@ -83,7 +83,7 @@ enum ChatStatus {
 }
 
 model Conversation {
-  /// One conversation per agent: milo | shilo | rilo | hilo.
+  /// One conversation per agent: milo | shilo | rilo | hilo | lilo.
   agent     String        @id
   createdAt DateTime      @default(now())
   messages  ChatMessage[]

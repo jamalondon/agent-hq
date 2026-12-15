@@ -78,7 +78,7 @@ describe('bridge + chat + events e2e', () => {
     const milo = (await (await api('/api/hq/chat/milo/messages')).json()) as { messages: ChatMessage[] };
     assert.equal(milo.messages.length, 0);
     const convs = (await (await api('/api/hq/chat')).json()) as { conversations: { agent: string }[] };
-    assert.deepEqual(convs.conversations.map((c) => c.agent), ['milo', 'shilo', 'rilo', 'hilo']);
+    assert.deepEqual(convs.conversations.map((c) => c.agent), ['milo', 'shilo', 'rilo', 'hilo', 'lilo']);
 
     // Agent errors mark the owner message failed.
     const r2 = (await (await api('/api/hq/chat/rilo/messages', { method: 'POST', body: JSON.stringify({ text: 'boom' }) })).json()) as ChatMessage;

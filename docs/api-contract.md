@@ -11,7 +11,7 @@ This doc explains behavior. If the two disagree, the types win; comment on the h
 - JSON everywhere except uploads (multipart) and downloads (binary).
 - Times are ISO 8601 strings (UTC). Event and chat ids are integers; file ids are UUIDs.
 - Errors use Nest's shape: `{ statusCode, message, error? }`.
-- Agents: `milo | shilo | rilo | hilo` (`milo` = Hermes `default` profile).
+- Agents: `milo | shilo | rilo | hilo | lilo` (`milo` = Hermes `default` profile).
 
 ## 1. Auth
 
@@ -40,7 +40,7 @@ The dashboard is on the public internet. Login needs **username + password + TOT
 
 ## 2b. Office (v1 pixel-art scene)
 
-`GET /api/hq/office` → `{ bridgeConnected, agents: OfficeAgent[] }` (always 4, order milo, shilo, rilo, hilo)
+`GET /api/hq/office` → `{ bridgeConnected, agents: OfficeAgent[] }` (always 5, order milo, shilo, rilo, hilo, lilo)
 
 `OfficeAgent = { agent, presence, state, at, withAgent, since }`
 
@@ -90,7 +90,7 @@ Rules the hub enforces: `board = kingdom-brands` events never store a title; tit
 
 | Route | Result |
 |---|---|
-| `GET /api/hq/chat` | `{ conversations: [{ agent, lastMessage }] }` (always 4) |
+| `GET /api/hq/chat` | `{ conversations: [{ agent, lastMessage }] }` (always 5) |
 | `GET /api/hq/chat/:agent/messages?before=<id>&limit=&taskId=` | `{ messages (oldest first), hasMore }`. `taskId` (v1.1): only messages about that card |
 | `POST /api/hq/chat/:agent/messages` `{ text, topic?, fileIds? }` | `201 ChatMessage` (role `owner`) |
 

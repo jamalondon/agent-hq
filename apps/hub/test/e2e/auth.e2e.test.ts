@@ -60,7 +60,7 @@ describe('auth e2e', () => {
     assert.equal(agents.status, 200);
     const a = (await agents.json()) as { bridgeConnected: boolean; agents: { agent: string; presence: string }[] };
     assert.equal(a.bridgeConnected, false);
-    assert.deepEqual(a.agents.map((x) => x.agent), ['milo', 'shilo', 'rilo', 'hilo']);
+    assert.deepEqual(a.agents.map((x) => x.agent), ['milo', 'shilo', 'rilo', 'hilo', 'lilo']);
   });
 
   it('stores only a hash of the session token', async () => {

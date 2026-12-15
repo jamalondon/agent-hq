@@ -82,9 +82,10 @@ MEETING_CENTER = {"x": 524, "y": 576}  # round table centre
 MEETING_SLOTS = [
     {"id": "n", "tile": (16, 14), "facing": "down"},
     {"id": "e", "tile": (19, 17), "facing": "left"},
-    {"id": "s", "tile": (16, 20), "facing": "up"},
+    {"id": "s", "tile": (15, 20), "facing": "up"},
     {"id": "w", "tile": (13, 17), "facing": "right"},
-    {"id": "x", "tile": (16, 23), "facing": "up"},
+    # 5th seat beside 's' (96px apart): a slot straight below 's' put Lilo's tag over Rilo's sprite
+    {"id": "x", "tile": (18, 20), "facing": "up"},
 ]
 SPAWN_TILE = (16, 29)
 

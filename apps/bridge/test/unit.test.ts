@@ -27,6 +27,7 @@ describe('kanban mapping', () => {
   it('maps profiles to agents (default = milo)', () => {
     assert.equal(agentFromProfile('default'), 'milo');
     assert.equal(agentFromProfile('shilo'), 'shilo');
+    assert.equal(agentFromProfile('lilo'), 'lilo');
     assert.equal(agentFromProfile('stranger'), null);
     assert.equal(agentFromProfile(null), null);
   });
@@ -63,6 +64,13 @@ describe('kanban mapping', () => {
       }
       assert.ok(!JSON.stringify(m).includes('secret'), kind);
     }
+  });
+
+  it('a card assigned to lilo maps to agent lilo', () => {
+    const m = mapKanbanEvent('personal', ev('created', { assignee: 'lilo', payload: { assignee: 'lilo' } }));
+    assert.equal(m.tasks[0]?.type, 'task.created');
+    assert.equal(m.tasks[0]?.agent, 'lilo');
+    assert.equal(mapKanbanEvent('personal', ev('claimed', { runProfile: 'lilo' })).tasks[0]?.agent, 'lilo');
   });
 
   it('claimed -> started by the run profile; completed -> done', () => {
@@ -166,7 +174,7 @@ describe('office model', () => {
     const out: unknown[] = [];
     const o = new OfficeModel((e) => out.push(e), new FakeTimers());
     o.resync();
-    assert.equal(out.length, 4);
+    assert.equal(out.length, 5);
   });
 });
 

@@ -32,7 +32,7 @@ describe('bridge against a mock hub', () => {
     mkdirSync(join(home, 'profiles', 'shilo'), { recursive: true });
     mkdirSync(join(home, 'profiles', 'rilo'), { recursive: true });
     writeFileSync(join(home, 'config.yaml'), '');
-    // hilo profile missing on purpose -> offline
+    // hilo + lilo profiles missing on purpose -> offline
     personal = new FakeBoardDb(join(home, 'kanban', 'boards', 'personal', 'kanban.db'));
     kb = new FakeBoardDb(join(home, 'kanban', 'boards', 'kingdom-brands', 'kanban.db'));
     personal.task('t_old', 'old', 'shilo');
@@ -53,11 +53,11 @@ describe('bridge against a mock hub', () => {
     await hub.stop();
   });
 
-  it('connects with the bearer token and sends 4 agent statuses + a full office pose', async () => {
-    await waitFor(() => hub.of('agent.status').length >= 4, 2_000, 'statuses');
+  it('connects with the bearer token and sends 5 agent statuses + a full office pose', async () => {
+    await waitFor(() => hub.of('agent.status').length >= 5, 2_000, 'statuses');
     const st = Object.fromEntries(hub.of('agent.status').map((m) => [m.agent, m.presence]));
-    assert.deepEqual(st, { milo: 'online', shilo: 'online', rilo: 'online', hilo: 'offline' });
-    await waitFor(() => hub.events('agent.state').length >= 4, 2_000, 'poses');
+    assert.deepEqual(st, { milo: 'online', shilo: 'online', rilo: 'online', hilo: 'offline', lilo: 'offline' });
+    await waitFor(() => hub.events('agent.state').length >= 5, 2_000, 'poses');
   });
 
   it('does not replay kanban history from before the first start', () => {

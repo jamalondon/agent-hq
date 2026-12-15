@@ -9,7 +9,7 @@ export function agentFromProfile(name: unknown): AgentId | null {
   if (typeof name !== 'string') return null;
   const n = name.trim().toLowerCase();
   if (n === 'default' || n === 'milo') return 'milo';
-  if (n === 'shilo' || n === 'rilo' || n === 'hilo') return n;
+  if (n === 'shilo' || n === 'rilo' || n === 'hilo' || n === 'lilo') return n;
   return null;
 }
 

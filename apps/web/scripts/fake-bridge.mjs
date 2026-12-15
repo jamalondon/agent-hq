@@ -28,7 +28,7 @@ const status = (agent, presence, detail) => ({ type: 'agent.status', agent, pres
 
 /** Each step is a list of messages sent together, STEP_MS apart. */
 const STORY = [
-  ['milo', 'shilo', 'rilo', 'hilo'].map((a) => status(a, 'online')),
+  ['milo', 'shilo', 'rilo', 'hilo', 'lilo'].map((a) => status(a, 'online')),
   [task('task.created', 'shilo', 'Agent HQ web dashboard'), state('milo', 'walking', 'other-agent', 'shilo')],
   [interact('milo', 'shilo', 'handoff'), task('handoff', 'milo', 'Agent HQ web dashboard', { targetAgent: 'shilo' }), state('milo', 'talking', 'other-agent', 'shilo'), state('shilo', 'talking')],
   [state('milo', 'walking', 'desk'), task('started', 'shilo', 'Agent HQ web dashboard'), state('shilo', 'working'), status('shilo', 'busy', 'Building the office scene')],

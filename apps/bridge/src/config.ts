@@ -8,6 +8,7 @@ export const AGENT_PROFILES: Record<AgentId, string> = {
   shilo: 'shilo',
   rilo: 'rilo',
   hilo: 'hilo',
+  lilo: 'lilo',
 };
 
 export interface BridgeConfig {

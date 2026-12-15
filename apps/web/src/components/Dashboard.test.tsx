@@ -19,7 +19,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const office: OfficeAgent[] = (['milo', 'shilo', 'rilo', 'hilo'] as const).map((agent) => ({
+const office: OfficeAgent[] = (['milo', 'shilo', 'rilo', 'hilo', 'lilo'] as const).map((agent) => ({
   agent,
   presence: 'online',
   state: 'idle',

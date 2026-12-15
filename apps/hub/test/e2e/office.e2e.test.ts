@@ -19,7 +19,7 @@ describe('office e2e (pixel-art scene driven by bridge events)', () => {
     const hello = await owner.next<{ office: OfficeAgent[] }>((m) => m.type === 'hello');
     assert.deepEqual(
       hello.office.map((a) => [a.agent, a.state, a.at, a.presence]),
-      ['milo', 'shilo', 'rilo', 'hilo'].map((a) => [a, 'idle', 'desk', 'offline']),
+      ['milo', 'shilo', 'rilo', 'hilo', 'lilo'].map((a) => [a, 'idle', 'desk', 'offline']),
     );
     bridge = await openBridge(h);
     await bridge.next((m) => m.type === 'welcome');
@@ -126,6 +126,7 @@ describe('office restore on boot', () => {
         shilo: ['talking', 'meeting', null],
         rilo: ['idle', 'desk', null],
         hilo: ['idle', 'desk', null],
+        lilo: ['idle', 'desk', null],
       });
       assert.equal(agents.find((a) => a.agent === 'shilo')!.since, '2026-12-04T12:00:02.000Z');
     } finally {

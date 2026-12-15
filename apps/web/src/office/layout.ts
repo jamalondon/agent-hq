@@ -125,7 +125,8 @@ export const DESKS: Record<AgentId, Desk> = (() => {
       if (n.length > 0) aisle = n[0]!;
     }
 
-    const visitorSlots = findWalkableNeighbors(Math.floor(aisle.x / TILE_SIZE), Math.floor(aisle.y / TILE_SIZE), 4);
+    // One slot per agent so any visitor gets its own spot (slot index = AGENT_IDS position).
+    const visitorSlots = findWalkableNeighbors(Math.floor(aisle.x / TILE_SIZE), Math.floor(aisle.y / TILE_SIZE), AGENT_IDS.length);
     
     // Cover
     let cover: [number, number, number, number] | null = null;
@@ -142,12 +143,17 @@ export const DESKS: Record<AgentId, Desk> = (() => {
 
 export const MEETING: { center: Point; seats: Record<AgentId, Point> } = {
   center: { x: officeData.meeting.x, y: officeData.meeting.y },
-  seats: {} as any
+  seats: {} as Record<AgentId, Point>
 };
-// Map slots: n: milo, e: shilo, s: rilo, w: hilo
-const meetingMap: Record<string, AgentId> = { n: 'milo', e: 'shilo', s: 'rilo', w: 'hilo' };
+/** Which way each agent faces in its meeting seat: the slot's own `facing` from office.json. */
+export const MEETING_FACING = {} as Record<AgentId, Facing>;
+// Map slots: n: milo, e: shilo, s: rilo, w: hilo, x: lilo
+const meetingMap: Record<string, AgentId> = { n: 'milo', e: 'shilo', s: 'rilo', w: 'hilo', x: 'lilo' };
 for (const slot of officeData.meeting.slots) {
-  MEETING.seats[meetingMap[slot.id]!] = { x: slot.x, y: slot.y };
+  const id = meetingMap[slot.id];
+  if (!id) continue;
+  MEETING.seats[id] = { x: slot.x, y: slot.y };
+  MEETING_FACING[id] = mapFacing(slot.facing);
 }
 
 /** Open floor spots for idle strolls (a pure UI effect; the hub never invents motion). */
@@ -164,7 +170,7 @@ export const WANDER_POINTS: Point[] = [
   { x: 880, y: 144 },
   { x: 816, y: 144 },
   { x: 496, y: 336 },
-  { x: 1008, y: 560 },
+  { x: 976, y: 720 },
   { x: 752, y: 592 },
   { x: 304, y: 1008 },
 ];
@@ -173,7 +179,7 @@ export const WANDER_POINTS: Point[] = [
 export function targetFor(a: Pick<OfficeAgent, 'agent' | 'at' | 'withAgent'>): { point: Point; facing: Facing; key: string } {
   if (a.at === 'meeting') {
     const p = MEETING.seats[a.agent];
-    return { point: p, facing: p.x < MEETING.center.x ? 'right' : 'left', key: 'meeting' };
+    return { point: p, facing: MEETING_FACING[a.agent], key: 'meeting' };
   }
   if (a.at === 'other-agent' && a.withAgent && a.withAgent !== a.agent) {
     const host = DESKS[a.withAgent];

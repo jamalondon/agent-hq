@@ -7,7 +7,7 @@ import { after, describe, it } from 'node:test';
 import { WebSocketServer } from 'ws';
 import { Bridge } from '../src/bridge.js';
 import { hermesChat, parseChatSse, profileBase, runHermesApiChat, type RunAgentOptions } from '../src/chat.js';
-import { ConfigError, loadConfig } from '../src/config.js';
+import { AGENT_PROFILES, ConfigError, loadConfig } from '../src/config.js';
 import { HermesActivity, JsonlTailer, parseHermesEvent, pumpHermesEvents, SessionResolver } from '../src/hermes-events.js';
 import { RestKanbanReader } from '../src/kanban-rest.js';
 import type { Timers } from '../src/office.js';
@@ -216,7 +216,7 @@ describe('HermesActivity', () => {
     await pumpHermesEvents(tailer, new SessionResolver(url, { milo: 'k' }), activity);
     assert.equal(activity.isBusy('milo'), true);
     assert.equal(activity.tool('milo'), 'terminal');
-    for (const a of ['shilo', 'rilo', 'hilo'] as const) assert.equal(activity.isBusy(a), false);
+    for (const a of ['shilo', 'rilo', 'hilo', 'lilo'] as const) assert.equal(activity.isBusy(a), false);
     assert.deepEqual(seen, ['change']);
   });
 });
@@ -322,6 +322,10 @@ describe('config: Hermes API', () => {
     assert.deepEqual(c.hermesApiKeys, { milo: 'a', rilo: 'b' });
     assert.equal(c.hermesApiUrl, 'http://127.0.0.1:8642');
     assert.equal(c.kanbanSource, 'sqlite');
+  });
+  it('maps lilo to Hermes profile lilo with key HERMES_API_KEY_LILO', () => {
+    assert.equal(AGENT_PROFILES.lilo, 'lilo');
+    assert.deepEqual(loadConfig({ ...base, HERMES_API_KEY_LILO: 'l' }).hermesApiKeys, { lilo: 'l' });
   });
   it('refuses non-loopback Hermes URLs and rest without a token', () => {
     assert.throws(() => loadConfig({ ...base, HERMES_API_URL: 'http://10.0.0.5:8642' }), ConfigError);

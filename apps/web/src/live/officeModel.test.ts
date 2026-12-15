@@ -5,13 +5,13 @@ import { applyServerMessage, emptyOfficeModel } from './officeModel';
 
 
 const snapshot = (over: Partial<OfficeAgent> = {}): OfficeAgent[] =>
-  (['milo', 'shilo', 'rilo', 'hilo'] as const).map((agent) => ({ agent, presence: 'online', state: 'idle', at: 'desk', withAgent: null, since: '2026-12-04T11:00:00.000Z', ...over }));
+  (['milo', 'shilo', 'rilo', 'hilo', 'lilo'] as const).map((agent) => ({ agent, presence: 'online', state: 'idle', at: 'desk', withAgent: null, since: '2026-12-04T11:00:00.000Z', ...over }));
 
 describe('office model', () => {
   it('starts not loaded with every agent offline at their desk', () => {
     const m = emptyOfficeModel();
     expect(m.loaded).toBe(false);
-    expect(Object.values(m.agents).map((a) => [a.presence, a.at])).toEqual(Array(4).fill(['offline', 'desk']));
+    expect(Object.values(m.agents).map((a) => [a.presence, a.at])).toEqual(Array(5).fill(['offline', 'desk']));
   });
 
   it('hello replaces the scene', () => {

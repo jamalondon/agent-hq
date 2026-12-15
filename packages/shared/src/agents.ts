@@ -1,5 +1,5 @@
-/** The four Agent HQ agents. `milo` is the Hermes `default` profile. */
-export const AGENT_IDS = ['milo', 'shilo', 'rilo', 'hilo'] as const;
+/** The five Agent HQ agents. `milo` is the Hermes `default` profile. */
+export const AGENT_IDS = ['milo', 'shilo', 'rilo', 'hilo', 'lilo'] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
 export const AGENT_NAMES: Record<AgentId, string> = {
@@ -7,6 +7,7 @@ export const AGENT_NAMES: Record<AgentId, string> = {
   shilo: 'Shilo',
   rilo: 'Rilo',
   hilo: 'Hilo',
+  lilo: 'Lilo',
 };
 
 export function isAgentId(value: unknown): value is AgentId {

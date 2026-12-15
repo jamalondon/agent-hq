@@ -115,7 +115,7 @@ chats for the named profiles run as their own `hermes -p <profile>` processes an
 | Var | Default | Notes |
 |---|---|---|
 | `HERMES_API_KEY` | — | Milo's (default profile) `API_SERVER_KEY`. Enables API chat for Milo and the live tail. |
-| `HERMES_API_KEY_<AGENT>` | — | `SHILO`/`RILO`/`HILO`: that profile's own key. Missing → spawn. (Lilo is not an `AgentId` in `@agent-hq/shared` yet.) |
+| `HERMES_API_KEY_<AGENT>` | — | `SHILO`/`RILO`/`HILO`/`LILO`: that profile's own key (Lilo: `HERMES_API_KEY_LILO`). Missing → spawn. |
 | `HERMES_API_URL` | `http://127.0.0.1:8642` | Loopback only (config exits 78 otherwise). |
 | `HERMES_EVENTS_FILE` | `~/.local/state/agent-hq-bridge/hermes-events.jsonl` | |
 | `HERMES_EVENTS_POLL_MS` | `500` | min 50 |

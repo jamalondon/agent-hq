@@ -18,4 +18,5 @@ export const AGENT_THEME: Record<AgentId, AgentTheme> = {
   shilo: { bg: '#1f4d2b', accent: '#6fcf7f', stripe: ['#1f4d2b', '#6fcf7f', '#1f4d2b', '#6fcf7f'], tag: 0x1f4d2b },
   rilo: { bg: '#2b2b2e', accent: '#f28c28', stripe: ['#2b2b2e', '#f28c28', '#2b2b2e', '#f28c28'], tag: 0x2b2b2e },
   hilo: { bg: '#1a73e8', accent: '#8ab4f8', stripe: ['#4285f4', '#ea4335', '#fbbc05', '#34a853'], tag: 0x1a73e8 },
+  lilo: { bg: '#3b1f6e', accent: '#2dd4bf', stripe: ['#8b5cf6', '#14b8a6', '#8b5cf6', '#14b8a6'], tag: 0x3b1f6e },
 };
